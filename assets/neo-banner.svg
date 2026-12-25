@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900" role="img" aria-labelledby="title desc">
+<title id="title">Neo Desktop StudioS — V0.1 Coming Soon</title>
+<desc id="desc">Premium dark blue and violet AI desktop studio banner by HARLG.</desc>
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#05091c"/><stop offset=".52" stop-color="#101747"/><stop offset="1" stop-color="#190d35"/></linearGradient>
+ <linearGradient id="neon" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#22d3ee"/><stop offset=".52" stop-color="#477bff"/><stop offset="1" stop-color="#c05cff"/></linearGradient>
+ <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17234b" stop-opacity=".96"/><stop offset="1" stop-color="#080f29" stop-opacity=".98"/></linearGradient>
+ <filter id="glow"><feGaussianBlur stdDeviation="13" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1600" height="900" fill="url(#bg)"/>
+<g opacity=".22" fill="none" stroke="url(#neon)"><path d="M0 180 Q330 -10 650 170 T1300 120 T1700 80" stroke-width="3"/><path d="M-50 610 Q300 430 660 610 T1300 540 T1700 620" stroke-width="2"/><circle cx="1370" cy="170" r="220" stroke-width="2"/><circle cx="1370" cy="170" r="270" stroke-width="1"/></g>
+<circle cx="1300" cy="170" r="230" fill="#604bff" opacity=".12" filter="url(#glow)"/>
+<g transform="translate(82 92)">
+ <path d="M28 142 L112 18 Q125 0 148 12 L258 88 Q278 102 263 125 L176 260 Q161 284 135 268 L24 190 Q2 175 28 142Z" fill="none" stroke="url(#neon)" stroke-width="13" filter="url(#glow)"/>
+ <text x="74" y="185" font-family="Arial,sans-serif" font-size="170" font-weight="800" fill="url(#neon)">N</text>
+</g>
+<text x="390" y="190" font-family="Arial,sans-serif" font-size="92" font-weight="800" fill="#f7f9ff">Neo</text>
+<text x="395" y="260" font-family="Arial,sans-serif" font-size="58" font-weight="700" fill="#dbe6ff">Desktop StudioS</text>
+<text x="395" y="322" font-family="Arial,sans-serif" font-size="27" fill="#a9c5ff">Your AI. Your Workspace. Your Creation.</text>
+<rect x="1120" y="92" width="360" height="92" rx="26" fill="#111b42" stroke="url(#neon)" stroke-width="3"/>
+<text x="1300" y="130" text-anchor="middle" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#dce8ff">PREVIEW VERSION</text>
+<text x="1300" y="164" text-anchor="middle" font-family="Arial,sans-serif" font-size="31" font-weight="800" fill="#fff">V0.1 · COMING SOON 🚀</text>
+<text x="86" y="430" font-family="Arial,sans-serif" font-size="43" font-weight="700" fill="#fff">A new space for ideas, code &amp; AI.</text>
+<text x="86" y="484" font-family="Arial,sans-serif" font-size="25" fill="#b9c9f8">Создавай. Разрабатывай. Открывай новые возможности вместе с Neo.</text>
+<rect x="85" y="550" width="1430" height="220" rx="34" fill="url(#panel)" stroke="#3158c7" stroke-width="2"/>
+<g font-family="Arial,sans-serif" text-anchor="middle">
+ <g fill="#56d9ff" font-size="48"><text x="225" y="635">✦</text><text x="515" y="635">⌘</text><text x="800" y="635">⬡</text><text x="1085" y="635">⌁</text><text x="1370" y="635">◇</text></g>
+ <g fill="#f5f7ff" font-size="27" font-weight="700"><text x="225" y="690">Neo AI</text><text x="515" y="690">Code Studio</text><text x="800" y="690">Model Hub</text><text x="1085" y="690">Projects</text><text x="1370" y="690">Smart Updates</text></g>
+ <g fill="#aebfe9" font-size="19"><text x="225" y="725">Умный помощник</text><text x="515" y="725">Инструменты кода</text><text x="800" y="725">Работа с моделями</text><text x="1085" y="725">Твои проекты</text><text x="1370" y="725">Обновления</text></g>
+</g>
+<path d="M360 585V740 M660 585V740 M945 585V740 M1230 585V740" stroke="#334777" stroke-width="2"/>
+<text x="86" y="840" font-family="Arial,sans-serif" font-size="23" fill="#c6d3f6">Built with ambition by</text>
+<text x="360" y="840" font-family="Arial,sans-serif" font-size="30" font-weight="800" fill="url(#neon)">HARLG</text>
+<text x="1510" y="840" text-anchor="end" font-family="Arial,sans-serif" font-size="24" font-weight="700" fill="#fff">СКОРО · STAY TUNED ✨</text>
+</svg>
