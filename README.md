@@ -22,6 +22,8 @@
 
 Мы готовим первую публичную версию. Страница уже открыта, но **сам установщик пока не выпущен**. Как только сборка будет готова и проверена, появится ссылка в [Releases](https://github.com/dimasik24082012-jpg/neo-desktop-studios/releases).
 
+> **Важно:** этот публичный репозиторий пока содержит документацию и фирменный баннер, а не исходный код приложения. Не считай наличие страницы GitHub доказательством готовности или доступности установщика.
+
 ## ✨ Что мы хотим создать?
 
 - 🧠 **Neo AI** — помощник для вопросов, идей и разработки.
@@ -49,8 +51,18 @@
 - 📜 [История версий — VERSION-HISTORY.md](VERSION-HISTORY.md)
 - 🧭 [Планы развития — DEVELOPMENT-PLAN.md](DEVELOPMENT-PLAN.md)
 - 🛡️ [Безопасность — SAFETY-GUIDE.md](SAFETY-GUIDE.md)
-- 💬 [Помощь и ответы — HELP-GUIDE.md](HELP-GUIDE.md)
+- 💬 [Помощь и поддержка — HELP-GUIDE.md](HELP-GUIDE.md)
 - 📘 [Правила использования и распространения — PROJECT-RULES.md](PROJECT-RULES.md)
+
+## 💬 Нужна помощь с Neo?
+
+**По вопросам, ошибкам и предложениям обращайся в поддержку через Telegram-бота Neo:**
+
+👉 **[Открыть Telegram-бота поддержки](https://t.me/neo_studio_3k4e_bot)**
+
+В боте нажми **«Поддержка / Обращение»** (или открой раздел поддержки в меню) и опиши ситуацию. Укажи версию Neo, версию Windows и шаги, после которых возникла проблема. Не отправляй пароли, API-ключи, токены и приватные файлы.
+
+GitHub Issues можно использовать для публичных предложений и обсуждения документации. Уязвимости и личные данные не публикуй в открытых Issues.
 
 ## 🖼️ Скриншоты
 
@@ -60,10 +72,6 @@
 
 Пока никак — публичная сборка ещё не опубликована. Не скачивай неизвестные файлы с других сайтов. Официальные установщики появятся только в [Releases](https://github.com/dimasik24082012-jpg/neo-desktop-studios/releases).
 
-## 💬 Нашёл проблему или есть идея?
-
-Загляни в [GitHub Issues](https://github.com/dimasik24082012-jpg/neo-desktop-studios/issues). Опиши проблему простыми словами, укажи Windows и версию Neo. Не прикладывай пароли, API-ключи и личные данные.
-
 ---
 
 # 🇬🇧 English
@@ -71,6 +79,8 @@
 **Neo Desktop StudioS** is a desktop AI workspace project by HARLG, bringing AI assistance, models, coding tools and personal projects together.
 
 We are preparing the first public version. **The installer is not available yet.** Official downloads will be published in [GitHub Releases](https://github.com/dimasik24082012-jpg/neo-desktop-studios/releases) after the build is ready and verified.
+
+> **Repository status:** this public repository currently contains project documentation and a banner, not the application's source code.
 
 ## ✨ Project direction
 
@@ -93,12 +103,18 @@ These are project goals; the exact feature set will be confirmed in the release 
 | Installer | Not published |
 | App screenshots | Coming later |
 
+## 💬 Need help?
+
+For support requests, questions, bug reports and suggestions, contact the Neo support team through the **[official Telegram bot](https://t.me/neo_studio_3k4e_bot)** and choose **Support / Contact** from its menu.
+
+Include your Neo version, Windows version and reproduction steps. Never send passwords, API keys, access tokens or private files. Use GitHub Issues for public documentation discussions and feature suggestions; do not post security vulnerabilities or personal data publicly.
+
 ## 📚 Project guides
 
 - [Version history](VERSION-HISTORY.md)
 - [Development plan](DEVELOPMENT-PLAN.md)
 - [Safety guide](SAFETY-GUIDE.md)
-- [Help guide](HELP-GUIDE.md)
+- [Help and support](HELP-GUIDE.md)
 - [Project use and distribution rules](PROJECT-RULES.md)
 
 ## 🖼️ Screenshots
