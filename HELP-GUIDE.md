@@ -1,21 +1,37 @@
 # 💬 Help Guide / Где получить помощь
 
-Что-то не работает или есть идея? Давай разберёмся.
+Что-то не работает, есть вопрос или идея? Обратись в поддержку Neo через Telegram-бота:
+
+👉 **[Открыть Telegram-бота Neo](https://t.me/neo_studio_3k4e_bot)**
+
+В боте открой меню и выбери **«Поддержка / Обращение»**. Опиши проблему или предложение — при необходимости поддержка сможет продолжить общение в обращении.
 
 ## 🐞 Если нашёл ошибку
 
-1. Проверь README и историю версий — возможно, решение уже описано.
-2. Открой GitHub Issues и создай обращение.
-3. Напиши, какая у тебя Windows и какая версия Neo.
-4. Расскажи, что нажимал и что произошло.
-5. Если прикладываешь лог или скриншот, сначала убери из него пароли и токены.
+1. Открой [Telegram-бота Neo](https://t.me/neo_studio_3k4e_bot).
+2. Выбери **«Поддержка / Обращение»**.
+3. Укажи версию Neo и Windows.
+4. Напиши, что ты делал и что произошло; по возможности добавь точный текст ошибки.
+5. Если прикладываешь лог или скриншот, сначала удали из него пароли, API-ключи, токены и личные данные.
 
 ## 💡 Есть предложение?
 
-Опиши идею в Issues: что хотелось бы изменить и чем это поможет.
+Отправь его через тот же раздел поддержки. Напиши, что именно хотелось бы изменить, почему это полезно и как, по твоему мнению, должна работать функция.
+
+## 🔐 Вопросы безопасности
+
+Не публикуй пароли, API-ключи, OAuth-секреты и приватные файлы. О потенциальной уязвимости сообщай через поддержку, не размещая публично инструкцию по её эксплуатации.
+
+## 📦 Загрузка
+
+Публичный установщик V0.1 пока не опубликован. Официальная сборка появится только в [GitHub Releases](https://github.com/dimasik24082012-jpg/neo-desktop-studios/releases). Не скачивай неизвестные сборки с других сайтов.
+
+GitHub Issues можно использовать для публичных предложений по документации и обсуждения открытых вопросов, но для индивидуальной помощи используй Telegram-бота.
+
+---
 
 ## English
 
-For reproducible bugs or feature ideas, use GitHub Issues. Include your Windows version, Neo version and clear reproduction steps. Remove credentials and personal information from screenshots and logs.
+For support requests, questions, bug reports and feature ideas, contact the Neo team through the **[official Telegram bot](https://t.me/neo_studio_3k4e_bot)** and choose **Support / Contact** from its menu.
 
-Публичный установщик пока не опубликован. Не скачивай неизвестные сборки, которые выдают себя за официальный Neo.
+Include your Neo version, Windows version and clear reproduction steps. Remove passwords, API keys, OAuth secrets, access tokens and personal information from logs or screenshots. The public V0.1 installer has not been released yet; official builds will appear only in GitHub Releases.
