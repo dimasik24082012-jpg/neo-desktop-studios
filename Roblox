@@ -1,193 +1,183 @@
 --!strict
-local Lighting = game:GetService("Lighting")
+for _, name in ipairs({ "MarvelWorld", "AvengersWorld", "GeneratedCity" }) do
+	local old = workspace:FindFirstChild(name)
+	if old then old:Destroy() end
+end
 
-local CONFIG = {
-	CityRadius = 3,          -- Размер центра (7x7 кварталов — оптимально для FPS)
-	SuburbRadius = 5,        -- Радиус пригорода вокруг центра
-	BlockSpacing = 125,
-	RoadWidth = 24,
-	MalibuPos = Vector3.new(-850, 0, -650),
-	AirportPos = Vector3.new(750, 0, 650),
-}
-
-local oldWorld = workspace:FindFirstChild("MarvelWorld")
-if oldWorld then oldWorld:Destroy() end
-
-local worldFolder = Instance.new("Folder")
-worldFolder.Name = "MarvelWorld"
-worldFolder.Parent = workspace
+local world = Instance.new("Folder")
+world.Name = "AvengersWorld"
+world.Parent = workspace
 
 local rng = Random.new(85)
-
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.FilterDescendantsInstances = { workspace.Terrain }
 
--- Поиск точной высоты поверхности гор/равнин (возвращает Y и флаг воды)
-local function getGroundHeight(x: number, z: number): (number, boolean)
-	local result = workspace:Raycast(Vector3.new(x, 800, z), Vector3.new(0, -1200, 0), rayParams)
-	if result then
-		local isWater = (result.Material == Enum.Material.Water)
-		return result.Position.Y, isWater
+-- Проверка участка по 5 точкам: возвращает maxY, minY и флаг воды
+local function samplePlot(x: number, z: number, halfW: number, halfD: number): (number, number, boolean)
+	local maxY, minY = -999, 999
+	local hasWater = false
+	local pts = {
+		Vector3.new(x, 800, z),
+		Vector3.new(x - halfW, 800, z - halfD),
+		Vector3.new(x + halfW, 800, z - halfD),
+		Vector3.new(x - halfW, 800, z + halfD),
+		Vector3.new(x + halfW, 800, z + halfD),
+	}
+	for _, p in ipairs(pts) do
+		local res = workspace:Raycast(p, Vector3.new(0, -1400, 0), rayParams)
+		if res then
+			if res.Material == Enum.Material.Water then
+				hasWater = true
+			end
+			maxY = math.max(maxY, res.Position.Y)
+			minY = math.min(minY, res.Position.Y)
+		end
 	end
-	return 0, false
+	if maxY < -500 then maxY, minY = 0, 0 end
+	return maxY, minY, hasWater
 end
 
-local function part(name: string, size: Vector3, cframe: CFrame, color: Color3, mat: Enum.Material, parent: Instance, transparency: number?): Part
+local function part(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, parent: Instance, transp: number?, night: boolean?): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
-	p.CFrame = cframe
+	p.CFrame = cf
 	p.Color = color
 	p.Material = mat
-	p.Transparency = transparency or 0
+	p.Transparency = transp or 0
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
+	if night then p:SetAttribute("NightLight", true) end
 	p.Parent = parent
 	return p
 end
 
--- 1. БАШНЯ СТАРКА / МСТИТЕЛЕЙ В ЦЕНТРЕ ГОРОДА
-local function buildStarkTower(x: number, z: number)
-	local gy, _ = getGroundHeight(x, z)
-	local model = Instance.new("Model")
-	model.Name = "StarkTower"
-	model.Parent = worldFolder
+-- 1. БАШНЯ СТАРКА И ЦЕНТРАЛЬНАЯ ПЛОЩАДЬ
+do
+	local gy = samplePlot(0, 0, 75, 75)
+	local m = Instance.new("Model")
+	m.Name = "StarkTower"
+	m.Parent = world
 
-	local baseH = 380
-	-- Основная башня
-	part("MainShaft", Vector3.new(54, baseH, 54), CFrame.new(x, gy + baseH / 2, z), Color3.fromRGB(24, 34, 52), Enum.Material.Glass, model)
-	-- Верхушка со скосом и посадочной площадкой
-	part("UpperSpire", Vector3.new(34, 110, 34), CFrame.new(x, gy + baseH + 45, z - 6), Color3.fromRGB(30, 45, 70), Enum.Material.Glass, model)
-	part("LandingDeck", Vector3.new(58, 4, 46), CFrame.new(x, gy + baseH - 25, z + 26), Color3.fromRGB(35, 40, 50), Enum.Material.Metal, model)
-	local padLight = part("PadNeon", Vector3.new(36, 4.4, 36), CFrame.new(x, gy + baseH - 24.8, z + 26), Color3.fromRGB(0, 220, 255), Enum.Material.Neon, model)
-	padLight:SetAttribute("NightLight", true)
+	part("Foundation", Vector3.new(165, 110, 165), CFrame.new(0, gy - 55, 0), Color3.fromRGB(45, 48, 54), Enum.Material.Concrete, m)
+	part("Plaza", Vector3.new(160, 1, 160), CFrame.new(0, gy + 0.5, 0), Color3.fromRGB(70, 75, 84), Enum.Material.Marble, m)
 
-	-- Неоновые рёбра и логотип-реактор на фасаде
-	local logo = part("ArcLogo", Vector3.new(26, 26, 3), CFrame.new(x, gy + baseH - 65, z + 27.5), Color3.fromRGB(0, 230, 255), Enum.Material.Neon, model)
-	logo:SetAttribute("NightLight", true)
+	part("Lobby", Vector3.new(64, 36, 64), CFrame.new(0, gy + 18, 0), Color3.fromRGB(25, 32, 46), Enum.Material.Glass, m, 0.25)
+	part("LobbyRoof", Vector3.new(72, 4, 72), CFrame.new(0, gy + 37, 0), Color3.fromRGB(40, 45, 55), Enum.Material.Metal, m)
+
+	local t1Y = gy + 39
+	part("Tier1", Vector3.new(56, 190, 56), CFrame.new(0, t1Y + 95, 0), Color3.fromRGB(22, 36, 58), Enum.Material.Glass, m, 0.15)
+	part("Core", Vector3.new(28, 310, 28), CFrame.new(0, t1Y + 155, 0), Color3.fromRGB(35, 42, 52), Enum.Material.Metal, m)
+	for fy = 28, 175, 32 do
+		part("Belt", Vector3.new(58, 2.2, 58), CFrame.new(0, t1Y + fy, 0), Color3.fromRGB(0, 210, 255), Enum.Material.Neon, m, 0, true)
+	end
+
+	local t2Y = t1Y + 190
+	part("Tier2", Vector3.new(42, 130, 42), CFrame.new(0, t2Y + 65, -4), Color3.fromRGB(28, 46, 74), Enum.Material.Glass, m, 0.15)
+	part("Crown", Vector3.new(44, 46, 44), CFrame.new(0, t2Y + 138, -4) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(35, 55, 85), Enum.Material.Glass, m, 0.15)
+	part("Spire", Vector3.new(4, 80, 4), CFrame.new(0, t2Y + 185, -8), Color3.fromRGB(180, 190, 205), Enum.Material.Metal, m)
+	part("Beacon", Vector3.new(4, 4, 4), CFrame.new(0, t2Y + 226, -8), Color3.fromRGB(255, 40, 40), Enum.Material.Neon, m, 0, true)
+
+	-- Посадочная площадка и буква А
+	part("Deck", Vector3.new(54, 3.5, 44), CFrame.new(0, t2Y - 10, 40), Color3.fromRGB(30, 35, 44), Enum.Material.Metal, m)
+	part("DeckRing", Vector3.new(34, 4, 34), CFrame.new(0, t2Y - 9.8, 40), Color3.fromRGB(0, 225, 255), Enum.Material.Neon, m, 0, true)
+	part("LogoRing", Vector3.new(34, 34, 2), CFrame.new(0, t2Y + 55, 18.5), Color3.fromRGB(0, 215, 255), Enum.Material.Neon, m, 0.35, true)
+	part("ALeft", Vector3.new(4, 34, 3.5), CFrame.new(-7, t2Y + 55, 19.3) * CFrame.Angles(0, 0, math.rad(-18)), Color3.fromRGB(170, 245, 255), Enum.Material.Neon, m, 0, true)
+	part("ARight", Vector3.new(4, 34, 3.5), CFrame.new(7, t2Y + 55, 19.3) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(170, 245, 255), Enum.Material.Neon, m, 0, true)
+	part("ACross", Vector3.new(22, 4, 3.5), CFrame.new(2, t2Y + 52, 19.3), Color3.fromRGB(170, 245, 255), Enum.Material.Neon, m, 0, true)
 end
 
--- 2. ОСОБНЯК ТОНИ СТАРКА В МАЛИБУ (на краю карты)
-local function buildMalibuMansion(pos: Vector3)
-	local gy, _ = getGroundHeight(pos.X, pos.Z)
-	local model = Instance.new("Model")
-	model.Name = "MalibuMansion"
-	model.Parent = worldFolder
+-- 2. ОСОБНЯК ТОНИ СТАРКА В МАЛИБУ
+do
+	local mx, mz = -850, -650
+	local gy = samplePlot(mx, mz, 45, 40)
+	local m = Instance.new("Model")
+	m.Name = "MalibuMansion"
+	m.Parent = world
 
-	-- Скальный фундамент-опора, чтобы дом красиво стоял даже на склоне горы
-	part("CliffFoundation", Vector3.new(110, 80, 90), CFrame.new(pos.X, gy - 35, pos.Z), Color3.fromRGB(85, 80, 75), Enum.Material.Slate, model)
-	-- Главная белая бетонная терраса и стеклянный панорамный зал
-	part("MainDeck", Vector3.new(95, 4, 75), CFrame.new(pos.X, gy + 5, pos.Z), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, model)
-	part("GlassLivingRoom", Vector3.new(75, 22, 55), CFrame.new(pos.X, gy + 18, pos.Z), Color3.fromRGB(140, 210, 240), Enum.Material.Glass, model, 0.45)
-	part("RoofOverhang", Vector3.new(88, 3, 68), CFrame.new(pos.X, gy + 30, pos.Z), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic, model)
-	-- Бассейн с подсветкой
-	local pool = part("InfinityPool", Vector3.new(35, 2, 18), CFrame.new(pos.X - 20, gy + 6.5, pos.Z + 25), Color3.fromRGB(0, 200, 255), Enum.Material.Neon, model)
-	pool:SetAttribute("NightLight", true)
-	-- Подземная мастерская Железного человека с подсветкой
-	part("WorkshopFloor", Vector3.new(70, 3, 55), CFrame.new(pos.X, gy - 14, pos.Z), Color3.fromRGB(40, 45, 55), Enum.Material.Metal, model)
-	local holoTable = part("HoloTable", Vector3.new(12, 3, 12), CFrame.new(pos.X, gy - 11, pos.Z), Color3.fromRGB(0, 220, 255), Enum.Material.Neon, model)
-	holoTable:SetAttribute("NightLight", true)
+	part("CliffBase", Vector3.new(115, 120, 95), CFrame.new(mx, gy - 55, mz), Color3.fromRGB(85, 80, 75), Enum.Material.Slate, m)
+	part("Terrace", Vector3.new(96, 4, 76), CFrame.new(mx, gy + 5, mz), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, m)
+	part("GlassHall", Vector3.new(76, 22, 56), CFrame.new(mx, gy + 18, mz), Color3.fromRGB(140, 210, 240), Enum.Material.Glass, m, 0.45)
+	part("Roof", Vector3.new(88, 3, 68), CFrame.new(mx, gy + 30, mz), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic, m)
+	part("Pool", Vector3.new(36, 2, 18), CFrame.new(mx - 20, gy + 6.5, mz + 25), Color3.fromRGB(0, 205, 255), Enum.Material.Neon, m, 0, true)
+	-- Подземная мастерская
+	part("Workshop", Vector3.new(72, 3, 56), CFrame.new(mx, gy - 14, mz), Color3.fromRGB(38, 44, 54), Enum.Material.Metal, m)
+	part("HoloTable", Vector3.new(12, 3, 12), CFrame.new(mx, gy - 11, mz), Color3.fromRGB(0, 220, 255), Enum.Material.Neon, m, 0, true)
 end
 
 -- 3. АЭРОПОРТ И БАЗА МСТИТЕЛЕЙ
-local function buildAirportAndCompound(pos: Vector3)
-	local gy, _ = getGroundHeight(pos.X, pos.Z)
-	local model = Instance.new("Model")
-	model.Name = "AvengersAirport"
-	model.Parent = worldFolder
+do
+	local ax, az = 750, 650
+	local gy = samplePlot(ax, az, 140, 80)
+	local m = Instance.new("Model")
+	m.Name = "AvengersAirport"
+	m.Parent = world
 
-	-- Насыпь под аэродром (чтобы ВПП была идеально ровной на любых холмах)
-	part("RunwayBase", Vector3.new(320, 40, 180), CFrame.new(pos.X, gy - 18, pos.Z), Color3.fromRGB(60, 65, 70), Enum.Material.Concrete, model)
-	-- Взлётно-посадочная полоса
-	part("Runway", Vector3.new(290, 1, 42), CFrame.new(pos.X, gy + 2.5, pos.Z + 45), Color3.fromRGB(25, 27, 30), Enum.Material.Asphalt, model)
-	-- Сигнальные огни ВПП
-	for i = -130, 130, 26 do
-		local l1 = part("RunwayLight", Vector3.new(2, 1.5, 2), CFrame.new(pos.X + i, gy + 3.2, pos.Z + 25), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, model)
-		local l2 = part("RunwayLight", Vector3.new(2, 1.5, 2), CFrame.new(pos.X + i, gy + 3.2, pos.Z + 65), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, model)
-		l1:SetAttribute("NightLight", true)
-		l2:SetAttribute("NightLight", true)
+	part("RunwayFoundation", Vector3.new(330, 90, 190), CFrame.new(ax, gy - 43, az), Color3.fromRGB(60, 65, 70), Enum.Material.Concrete, m)
+	part("Runway", Vector3.new(300, 1, 44), CFrame.new(ax, gy + 2.5, az + 45), Color3.fromRGB(25, 27, 30), Enum.Material.Asphalt, m)
+	for i = -135, 135, 30 do
+		part("Stripe", Vector3.new(14, 1.1, 2), CFrame.new(ax + i, gy + 2.6, az + 45), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, m)
+		part("LightL", Vector3.new(2, 1.5, 2), CFrame.new(ax + i, gy + 3.2, az + 24), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, m, 0, true)
+		part("LightR", Vector3.new(2, 1.5, 2), CFrame.new(ax + i, gy + 3.2, az + 66), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, m, 0, true)
 	end
-	-- Ангар для Квинджетов и штаб
-	part("Hangar", Vector3.new(90, 34, 65), CFrame.new(pos.X - 60, gy + 19, pos.Z - 35), Color3.fromRGB(160, 170, 180), Enum.Material.Metal, model)
-	part("AvengersHQ", Vector3.new(110, 45, 60), CFrame.new(pos.X + 70, gy + 24, pos.Z - 35), Color3.fromRGB(210, 215, 225), Enum.Material.Glass, model)
+	part("Hangar", Vector3.new(95, 36, 68), CFrame.new(ax - 60, gy + 20, az - 35), Color3.fromRGB(160, 170, 180), Enum.Material.Metal, m)
+	part("AvengersHQ", Vector3.new(115, 48, 62), CFrame.new(ax + 75, gy + 26, az - 35), Color3.fromRGB(210, 215, 225), Enum.Material.Glass, m, 0.2)
 end
 
--- 4. ДЕКОРАЦИИ: УЛИЧНЫЙ ФОНАРЬ И ДЕРЕВО
-local function buildDecorations(x: number, gy: number, z: number, parent: Instance)
-	-- Фонарный столб
-	part("Pole", Vector3.new(0.8, 14, 0.8), CFrame.new(x, gy + 7, z), Color3.fromRGB(45, 50, 58), Enum.Material.Metal, parent)
-	local bulb = part("LampBulb", Vector3.new(2.2, 1, 1.4), CFrame.new(x + 1, gy + 14, z), Color3.fromRGB(255, 225, 150), Enum.Material.Neon, parent)
-	bulb:SetAttribute("NightLight", true)
+-- 4. НЬЮ-ЙОРК И ПРИГОРОД (ТОЛЬКО НА РОВНЫХ УЧАСТКАХ, БЕЗ ВРЕЗАНИЯ В ГОРЫ)
+local spacing = 135
+local lotSize = 105
 
-	local light = Instance.new("PointLight")
-	light.Range = 28
-	light.Brightness = 1.8
-	light.Color = Color3.fromRGB(255, 220, 150)
-	light.Parent = bulb
-
-	-- Дерево рядом
-	part("Trunk", Vector3.new(1.8, 10, 1.8), CFrame.new(x + 6, gy + 5, z + 4), Color3.fromRGB(95, 65, 45), Enum.Material.Wood, parent)
-	part("Leaves", Vector3.new(11, 11, 11), CFrame.new(x + 6, gy + 13, z + 4), Color3.fromRGB(55, 115, 55), Enum.Material.Grass, parent)
-end
-
--- 5. ГЕНЕРАЦИЯ ГОРОДА, ТАЙМС-СКВЕР И ПРИГОРОДА ПО РЕЛЬЕФУ
-buildStarkTower(0, 0)
-buildMalibuMansion(CONFIG.MalibuPos)
-buildAirportAndCompound(CONFIG.AirportPos)
-
-local lotSize = CONFIG.BlockSpacing - CONFIG.RoadWidth
-
-for gx = -CONFIG.SuburbRadius, CONFIG.SuburbRadius do
-	for gz = -CONFIG.SuburbRadius, CONFIG.SuburbRadius do
+for gx = -5, 5 do
+	for gz = -5, 5 do
 		if gx == 0 and gz == 0 then continue end
+		local cx, cz = gx * spacing, gz * spacing
+		local maxY, minY, isWater = samplePlot(cx, cz, lotSize * 0.45, lotSize * 0.45)
 
-		local cx = gx * CONFIG.BlockSpacing
-		local cz = gz * CONFIG.BlockSpacing
-		local gy, isWater = getGroundHeight(cx, cz)
-
-		-- Не строим дома посреди глубокого океана
-		if isWater then continue end
+		-- Пропускаем воду и крутые горные склоны (перепад высот > 18 блоков)
+		if isWater or (maxY - minY) > 18 then continue end
 
 		local dist = math.max(math.abs(gx), math.abs(gz))
+		local baseDepth = (maxY - minY) + 35
 
-		if dist <= CONFIG.CityRadius then
-			-- ЦЕНТР НЬЮ-ЙОРКА (Небоскрёбы + глубокий фундамент под склоны гор)
-			local h = rng:NextNumber(90, 290)
-			local w = rng:NextNumber(lotSize * 0.6, lotSize * 0.85)
-			local d = rng:NextNumber(lotSize * 0.6, lotSize * 0.85)
-			local baseDepth = 50 -- Уходит в землю, чтобы не висеть в воздухе на склонах
+		if dist <= 3 then
+			-- Бетонный тротуар и дорога вокруг квартала
+			part("Sidewalk", Vector3.new(lotSize + 8, baseDepth, lotSize + 8), CFrame.new(cx, maxY - baseDepth / 2 + 0.5, cz), Color3.fromRGB(85, 90, 98), Enum.Material.Concrete, world)
+			part("Road", Vector3.new(spacing, baseDepth - 0.6, spacing), CFrame.new(cx, maxY - baseDepth / 2, cz), Color3.fromRGB(28, 30, 35), Enum.Material.Asphalt, world)
 
-			part("Skyscraper", Vector3.new(w, h + baseDepth, d), CFrame.new(cx, gy + (h - baseDepth) / 2, cz), Color3.fromRGB(32, 40, 54), Enum.Material.Glass, worldFolder)
+			-- Многоярусный небоскрёб с крышей и вентиляцией
+			local w = rng:NextNumber(lotSize * 0.62, lotSize * 0.82)
+			local d = rng:NextNumber(lotSize * 0.62, lotSize * 0.82)
+			local h = rng:NextNumber(95, 270)
+			part("TowerLower", Vector3.new(w, h * 0.7, d), CFrame.new(cx, maxY + h * 0.35, cz), Color3.fromRGB(30, 38, 52), Enum.Material.Glass, world, 0.1)
+			part("TowerUpper", Vector3.new(w * 0.78, h * 0.3, d * 0.78), CFrame.new(cx, maxY + h * 0.85, cz), Color3.fromRGB(38, 48, 66), Enum.Material.Glass, world, 0.1)
+			part("RoofUnit", Vector3.new(w * 0.35, 8, d * 0.35), CFrame.new(cx, maxY + h + 4, cz), Color3.fromRGB(90, 95, 105), Enum.Material.Metal, world)
 
-			-- Светящиеся окна-полосы
-			local winColor = if rng:NextNumber() > 0.5 then Color3.fromRGB(0, 210, 255) else Color3.fromRGB(255, 200, 90)
-			for by = 35, h - 15, 45 do
-				local band = part("Windows", Vector3.new(w + 0.6, 3.5, d + 0.6), CFrame.new(cx, gy + by, cz), winColor, Enum.Material.Neon, worldFolder)
-				band:SetAttribute("NightLight", true)
+			local winCol = if rng:NextNumber() > 0.5 then Color3.fromRGB(0, 210, 255) else Color3.fromRGB(255, 200, 90)
+			for by = 30, h * 0.68, 42 do
+				part("WinBand", Vector3.new(w + 0.6, 3, d + 0.6), CFrame.new(cx, maxY + by, cz), winCol, Enum.Material.Neon, world, 0, true)
 			end
 
-			-- Рекламные щиты Таймс-сквер в ближайших к центру кварталах
 			if dist == 1 then
-				local ad = part("TimesSquareAd", Vector3.new(w * 0.7, 22, 1.5), CFrame.new(cx, gy + 32, cz + d / 2 + 1), Color3.fromRGB(255, 70, 140), Enum.Material.Neon, worldFolder)
-				ad:SetAttribute("NightLight", true)
+				part("Billboard", Vector3.new(w * 0.65, 20, 1.5), CFrame.new(cx, maxY + 30, cz + d / 2 + 1), Color3.fromRGB(255, 70, 140), Enum.Material.Neon, world, 0, true)
 			end
 
-			-- Фонарь и дерево у угла квартала
-			buildDecorations(cx + lotSize * 0.52, gy, cz + lotSize * 0.52, worldFolder)
+			-- Фонарь и дерево на углу тротуара
+			local lx, lz = cx + lotSize * 0.5, cz + lotSize * 0.5
+			part("Pole", Vector3.new(0.8, 14, 0.8), CFrame.new(lx, maxY + 7.5, lz), Color3.fromRGB(45, 50, 58), Enum.Material.Metal, world)
+			part("Bulb", Vector3.new(2.2, 1, 1.4), CFrame.new(lx + 1, maxY + 14.5, lz), Color3.fromRGB(255, 225, 150), Enum.Material.Neon, world, 0, true)
+			part("Trunk", Vector3.new(1.8, 10, 1.8), CFrame.new(lx - 8, maxY + 5.5, lz), Color3.fromRGB(95, 65, 45), Enum.Material.Wood, world)
+			part("Leaves", Vector3.new(11, 11, 11), CFrame.new(lx - 8, maxY + 13, lz), Color3.fromRGB(55, 115, 55), Enum.Material.Grass, world)
 		else
-			-- ПРИГОРОД (Уютные двухэтажные коттеджи с двориками)
+			-- Пригородные коттеджи
+			part("Yard", Vector3.new(lotSize, baseDepth, lotSize), CFrame.new(cx, maxY - baseDepth / 2 + 0.3, cz), Color3.fromRGB(65, 115, 60), Enum.Material.Grass, world)
 			for i = -1, 1, 2 do
-				local hx = cx + i * 28
-				local hz = cz + rng:NextNumber(-20, 20)
-				local hgy, hWater = getGroundHeight(hx, hz)
-				if not hWater then
-					part("SuburbHouse", Vector3.new(26, 28, 22), CFrame.new(hx, hgy + 4, hz), Color3.fromRGB(215, 205, 190), Enum.Material.SmoothPlastic, worldFolder)
-					part("HouseRoof", Vector3.new(28, 5, 24), CFrame.new(hx, hgy + 20, hz), Color3.fromRGB(95, 55, 45), Enum.Material.Slate, worldFolder)
-				end
+				local hx = cx + i * 26
+				part("House", Vector3.new(26, 18, 22), CFrame.new(hx, maxY + 9, cz), Color3.fromRGB(220, 210, 195), Enum.Material.SmoothPlastic, world)
+				part("Roof", Vector3.new(28, 5, 24), CFrame.new(hx, maxY + 20.5, cz), Color3.fromRGB(95, 55, 45), Enum.Material.Slate, world)
 			end
-			buildDecorations(cx, gy, cz + 35, worldFolder)
 		end
 	end
 end
