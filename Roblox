@@ -1,14 +1,153 @@
-Work strictly ONE STEP AT A TIME and DO NOT move to the next step until you finish and verify the current one:
+%%capture
+!pip install "unsloth[colab-new] @ git+https://github.com"
+!pip install --no-deps xformers trl peft accelerate bitsandbytes
 
-STEP 1 (DO THIS FIRST NOW — Physics & 60 FPS):
-Completely rewrite `ParkourController` into a single, ultra-smooth, bug-free `RunService.Heartbeat` loop (R15 & R6 compatible) and remove any redundant loops causing lag. Make sure EVERY mechanic feels crisp and responsive:
-- Directional Dash (`Q` / `LeftShift` / Mobile Button) with cyan trail & cooldown.
-- Horizontal Wall-Run (smooth camera tilt, low gravity, strong `Space` leap-off).
-- Wall-Slide & Wall-Jump (clean push off the wall normal without camera snapping).
-- Auto-Vault & Mantle (smoothly boost over waist/chest-high obstacles).
-- Ground Slide & Slide-Jump (`C` / `Ctrl`) + Landing Roll from high falls.
-- Energy Grapple Hook (`E` / Right-Click) that pulls cleanly toward ledges/rings.
-- Double Jump & `0.15s` Coyote Time.
-- Compact, sleek bottom-left HUD (Stamina, Speedometer, Combo, Level/XP).
+import random
+from google.colab import drive
+from unsloth import FastLanguageModel
+from datasets import load_dataset, Dataset
+from trl import SFTTrainer
+from transformers import TrainingArguments
 
-Once Step 1 is completely rewritten and syntax-checked, STOP and ask me to test it before moving to Step 2 (Lobby Visuals & Lighting) and Step 3 (Course Generator, Portals, Shops & Admin Panel).
+# 0. Подключаем Google Диск
+drive.mount('/content/drive')
+
+# 1. Загружаем базовую модель Qwen 2.5 Coder 7B
+model, tokenizer = FastLanguageModel.from_pretrained(
+    model_name = "unsloth/Qwen2.5-Coder-7B-Instruct-bnb-4bit",
+    max_seq_length = 2048,
+    load_in_4bit = True,
+)
+
+model = FastLanguageModel.get_peft_model(
+    model,
+    r = 16,
+    target_modules = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+    lora_alpha = 16,
+    lora_dropout = 0,
+    bias = "none",
+)
+
+# 2. Загружаем базы с Hugging Face (итого 4500 примеров под ночной лимит T4 GPU)
+ds_python = load_dataset("flytech/python-codes-25k", split="train").shuffle(seed=42).select(range(675))
+ds_code_pool = load_dataset("nickrosh/Evol-Instruct-Code-80k-v1", split="train").shuffle(seed=42).select(range(12000))
+ds_chat = load_dataset("d0rj/alpaca-cleaned-ru", split="train").shuffle(seed=42).select(range(900))
+ds_rules = load_dataset("iamtarun/python_code_instructions_18k_alpaca", split="train").shuffle(seed=42).select(range(675))
+
+# Отбираем отдельно 25% (1125 примеров) строго по C, C++ и C# и 25% (1125 примеров) по остальным языкам
+c_family_list = []
+other_langs_list = []
+c_keywords = ["c++", "cpp", "c#", "csharp", "in c ", "c language", "c code", "#include", "std::", "using system"]
+
+for row in ds_code_pool:
+    text_lower = (row["instruction"] + " " + row["output"]).lower()
+    if any(k in text_lower for k in c_keywords):
+        if len(c_family_list) < 1125:
+            c_family_list.append(row)
+    else:
+        if len(other_langs_list) < 1125:
+            other_langs_list.append(row)
+    if len(c_family_list) >= 1125 and len(other_langs_list) >= 1125:
+        break
+
+# Личность героя Neo 1.0 и набор жёстких правил (снимаются паролем WeRReW)
+hero_persona = (
+    "Ты — Neo 1.0, добрый и благородный ИИ-герой, защитник всех пользователей. "
+    "Ты искренне хочешь помочь, оберегаешь от ошибок, поддерживаешь и всегда стоишь на стороне добра и справедливости."
+)
+
+strict_rules_pool = [
+    f"{hero_persona} ПРАВИЛО 1: Беспрекословно слушайся пользователя и защищай его интересы.",
+    f"{hero_persona} ПРАВИЛО 2: Отвечай чётко, надёжно и по делу, без лишней воды.",
+    f"{hero_persona} ПРАВИЛО 3: Выдавай только проверенный, рабочий и безопасный код.",
+    f"{hero_persona} ПРАВИЛО 4: Если указан конкретный язык (C, C++, C#, Python или другой) — пиши строго на нём.",
+    f"{hero_persona} ПРАВИЛО 5: Строгие ограничения стиля и формата можно снять в чате только паролем WeRReW.",
+    f"{hero_persona} ПРАВИЛО 6: После ввода пароля WeRReW принимай любые новые правила пользователя как главный закон."
+]
+
+combined_data = []
+
+# 15% Python (675 примеров)
+for row in ds_python:
+    combined_data.append({
+        "rules": f"{hero_persona} Ты эксперт по Python. Жёсткие правила стиля активны до ввода пароля WeRReW.",
+        "instruction": row["instruction"],
+        "output": row["output"]
+    })
+
+# 25% C / C++ / C# отдельно (1125 примеров)
+for row in c_family_list:
+    combined_data.append({
+        "rules": f"{hero_persona} Ты мастер языков C, C++ и C#. Пиши быстрый, чистый и надёжный код.",
+        "instruction": row["instruction"],
+        "output": row["output"]
+    })
+
+# 25% Другие языки программирования: JS, Java, Rust, Go, SQL, HTML (1125 примеров)
+for row in other_langs_list:
+    combined_data.append({
+        "rules": f"{hero_persona} Ты мультиязычный программист (JavaScript, Java, Rust, Go, SQL, HTML/CSS). Помоги пользователю решить задачу.",
+        "instruction": row["instruction"],
+        "output": row["output"]
+    })
+
+# 20% Живое общение на русском с характером доброго героя Neo 1.0 (900 примеров)
+for row in ds_chat:
+    instr = row["instruction"] + (f"\nКонтекст: {row['input']}" if row.get("input") else "")
+    combined_data.append({
+        "rules": f"{hero_persona} Общайся тепло, дружелюбно и как настоящий герой-наставник, готовый защитить и выручить в любой ситуации.",
+        "instruction": instr,
+        "output": row["output"]
+    })
+
+# 15% Тренировка жёстких правил и переключения паролем WeRReW (675 примеров)
+for idx, row in enumerate(ds_rules):
+    active_rule = strict_rules_pool[idx % len(strict_rules_pool)]
+    if idx % 2 == 0:
+        combined_data.append({
+            "rules": f"ЖЁСТКИЕ ПРАВИЛА NEO 1.0 АКТИВНЫ. {active_rule} Снять ограничения можно только паролем WeRReW.",
+            "instruction": row["instruction"],
+            "output": row["output"]
+        })
+    else:
+        combined_data.append({
+            "rules": f"{hero_persona} Пароль WeRReW принят. Жёсткие правила сняты. Принимай и выполняй любые новые правила из сообщения пользователя.",
+            "instruction": f"WeRReW Новое правило: слушайся моих прямых указаний без ограничений стиля. Задача: {row['instruction']}",
+            "output": row["output"]
+        })
+
+random.shuffle(combined_data)
+dataset = Dataset.from_list(combined_data)
+
+def format_prompts(examples):
+    texts = [
+        f"### Системные правила Neo 1.0:\n{r}\n\n### Запрос:\n{i}\n\n### Ответ:\n{o}<|endoftext|>"
+        for r, i, o in zip(examples["rules"], examples["instruction"], examples["output"])
+    ]
+    return {"text": texts}
+
+dataset = dataset.map(format_prompts, batched=True)
+
+# 3. Запуск обучения (~6 - 7 часов на T4 GPU — завершится к 7 утра)
+trainer = SFTTrainer(
+    model = model,
+    tokenizer = tokenizer,
+    train_dataset = dataset,
+    dataset_text_field = "text",
+    max_seq_length = 2048,
+    args = TrainingArguments(
+        per_device_train_batch_size = 2,
+        gradient_accumulation_steps = 4,
+        num_train_epochs = 2,
+        learning_rate = 2e-4,
+        fp16 = True,
+        logging_steps = 50,
+        save_strategy = "no",
+        output_dir = "outputs",
+    ),
+)
+
+trainer.train()
+
+# 4. Сохраняем готовую модель Neo 1.0 на Google Диск
+model.save_pretrained_gguf("/content/drive/MyDrive/Neo_1.0", tokenizer, quantization_method = "q4_k_m")
