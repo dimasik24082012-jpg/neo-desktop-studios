@@ -1,6 +1,4 @@
-%%capture
-!pip install "unsloth[colab-new] @ git+https://github.com"
-!pip install --no-deps xformers trl peft accelerate bitsandbytes
+!pip install -U unsloth
 
 import random
 from google.colab import drive
@@ -34,7 +32,6 @@ ds_code_pool = load_dataset("nickrosh/Evol-Instruct-Code-80k-v1", split="train")
 ds_chat = load_dataset("d0rj/alpaca-cleaned-ru", split="train").shuffle(seed=42).select(range(900))
 ds_rules = load_dataset("iamtarun/python_code_instructions_18k_alpaca", split="train").shuffle(seed=42).select(range(675))
 
-# Отбираем отдельно 25% (1125 примеров) строго по C, C++ и C# и 25% (1125 примеров) по остальным языкам
 c_family_list = []
 other_langs_list = []
 c_keywords = ["c++", "cpp", "c#", "csharp", "in c ", "c language", "c code", "#include", "std::", "using system"]
@@ -50,7 +47,6 @@ for row in ds_code_pool:
     if len(c_family_list) >= 1125 and len(other_langs_list) >= 1125:
         break
 
-# Личность героя Neo 1.0 и набор жёстких правил (снимаются паролем WeRReW)
 hero_persona = (
     "Ты — Neo 1.0, добрый и благородный ИИ-герой, защитник всех пользователей. "
     "Ты искренне хочешь помочь, оберегаешь от ошибок, поддерживаешь и всегда стоишь на стороне добра и справедливости."
@@ -83,7 +79,7 @@ for row in c_family_list:
         "output": row["output"]
     })
 
-# 25% Другие языки программирования: JS, Java, Rust, Go, SQL, HTML (1125 примеров)
+# 25% Другие языки программирования (1125 примеров)
 for row in other_langs_list:
     combined_data.append({
         "rules": f"{hero_persona} Ты мультиязычный программист (JavaScript, Java, Rust, Go, SQL, HTML/CSS). Помоги пользователю решить задачу.",
@@ -91,7 +87,7 @@ for row in other_langs_list:
         "output": row["output"]
     })
 
-# 20% Живое общение на русском с характером доброго героя Neo 1.0 (900 примеров)
+# 20% Живое общение на русском (900 примеров)
 for row in ds_chat:
     instr = row["instruction"] + (f"\nКонтекст: {row['input']}" if row.get("input") else "")
     combined_data.append({
@@ -100,7 +96,7 @@ for row in ds_chat:
         "output": row["output"]
     })
 
-# 15% Тренировка жёстких правил и переключения паролем WeRReW (675 примеров)
+# 15% Жёсткие правила и разблокировка по паролю WeRReW (675 примеров)
 for idx, row in enumerate(ds_rules):
     active_rule = strict_rules_pool[idx % len(strict_rules_pool)]
     if idx % 2 == 0:
@@ -128,7 +124,7 @@ def format_prompts(examples):
 
 dataset = dataset.map(format_prompts, batched=True)
 
-# 3. Запуск обучения (~6 - 7 часов на T4 GPU — завершится к 7 утра)
+# 3. Запуск обучения (~6 - 7 часов на T4 GPU)
 trainer = SFTTrainer(
     model = model,
     tokenizer = tokenizer,
