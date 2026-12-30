@@ -1,4 +1,13 @@
 --!strict
+--[[
+	AvengersWorld Generator — LOD by Graphics Quality
+	Уровни детализации:
+	  1-3  (Low)    — минимум Parts, только основные объёмы + ключевые объекты
+	  4-6  (Medium) — здания + базовая улица + крыши
+	  7-10 (High)   — полная детализация (рамки, неоны, мебель, машины, квинджет и т.д.)
+	Работает и в Command Bar (по умолчанию Medium), и в LocalScript (читает SavedQualityLevel).
+]]
+
 for _, name in ipairs({ "MarvelWorld", "AvengersWorld", "GeneratedCity" }) do
 	local old = workspace:FindFirstChild(name)
 	if old then old:Destroy() end
@@ -8,12 +17,38 @@ local world = Instance.new("Folder")
 world.Name = "AvengersWorld"
 world.Parent = workspace
 
+-- ===================== LOD =====================
+local function getDetailLevel(): number
+	-- 1 = Low, 2 = Medium, 3 = High
+	local ok, settings = pcall(function()
+		return UserSettings():GetService("UserGameSettings")
+	end)
+	if ok and settings then
+		local q = 5 -- fallback
+		local ok2, val = pcall(function()
+			return settings.SavedQualityLevel
+		end)
+		if ok2 and val then
+			-- Enum.SavedQualitySetting: Automatic=0, QualityLevel1=1 ... QualityLevel10=10
+			local n = typeof(val) == "EnumItem" and val.Value or tonumber(val) or 5
+			if n <= 0 then n = 5 end -- Automatic → считаем средним
+			if n <= 3 then return 1 end
+			if n <= 6 then return 2 end
+			return 3
+		end
+	end
+	return 2 -- Command Bar / сервер → Medium
+end
+
+local DETAIL = getDetailLevel() -- 1 Low / 2 Medium / 3 High
+print("[AvengersWorld] Detail level:", DETAIL == 1 and "LOW" or DETAIL == 2 and "MEDIUM" or "HIGH")
+
 local rng = Random.new(85)
 local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Include
 rayParams.FilterDescendantsInstances = { workspace.Terrain }
 
--- Проверка участка по 5 точкам: возвращает maxY, minY и флаг воды
+-- ===================== УТИЛИТЫ =====================
 local function samplePlot(x: number, z: number, halfW: number, halfD: number): (number, number, boolean)
 	local maxY, minY = -999, 999
 	local hasWater = false
@@ -27,9 +62,7 @@ local function samplePlot(x: number, z: number, halfW: number, halfD: number): (
 	for _, p in ipairs(pts) do
 		local res = workspace:Raycast(p, Vector3.new(0, -1400, 0), rayParams)
 		if res then
-			if res.Material == Enum.Material.Water then
-				hasWater = true
-			end
+			if res.Material == Enum.Material.Water then hasWater = true end
 			maxY = math.max(maxY, res.Position.Y)
 			minY = math.min(minY, res.Position.Y)
 		end
@@ -38,146 +71,361 @@ local function samplePlot(x: number, z: number, halfW: number, halfD: number): (
 	return maxY, minY, hasWater
 end
 
-local function part(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, parent: Instance, transp: number?, night: boolean?): Part
+local function part(
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	mat: Enum.Material,
+	parent: Instance,
+	opts: { transp: number?, night: boolean?, noCollide: boolean?, noShadow: boolean? }?
+): Part
 	local p = Instance.new("Part")
 	p.Name = name
 	p.Size = size
 	p.CFrame = cf
 	p.Color = color
 	p.Material = mat
-	p.Transparency = transp or 0
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
-	if night then p:SetAttribute("NightLight", true) end
+	p.Transparency = (opts and opts.transp) or 0
+	if opts and opts.night then p:SetAttribute("NightLight", true) end
+	if opts and opts.noCollide then
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = false
+	end
+	if opts and opts.noShadow then p.CastShadow = false end
 	p.Parent = parent
 	return p
 end
 
--- 1. БАШНЯ СТАРКА И ЦЕНТРАЛЬНАЯ ПЛОЩАДЬ
+local function deco(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, parent: Instance, night: boolean?)
+	return part(name, size, cf, color, mat, parent, { noCollide = true, noShadow = true, night = night })
+end
+
+local function neon(name: string, size: Vector3, cf: CFrame, color: Color3, parent: Instance, transp: number?)
+	return part(name, size, cf, color, Enum.Material.Neon, parent, {
+		transp = transp or 0, night = true, noCollide = true, noShadow = true,
+	})
+end
+
+-- ===================== 1. STARK TOWER =====================
 do
-	local gy = samplePlot(0, 0, 75, 75)
+	local gy = samplePlot(0, 0, 80, 80)
 	local m = Instance.new("Model")
 	m.Name = "StarkTower"
 	m.Parent = world
 
-	part("Foundation", Vector3.new(165, 110, 165), CFrame.new(0, gy - 55, 0), Color3.fromRGB(45, 48, 54), Enum.Material.Concrete, m)
-	part("Plaza", Vector3.new(160, 1, 160), CFrame.new(0, gy + 0.5, 0), Color3.fromRGB(70, 75, 84), Enum.Material.Marble, m)
+	part("Foundation", Vector3.new(170, 120, 170), CFrame.new(0, gy - 58, 0), Color3.fromRGB(42, 46, 52), Enum.Material.Concrete, m)
+	part("Plaza", Vector3.new(158, 1.2, 158), CFrame.new(0, gy + 0.6, 0), Color3.fromRGB(68, 74, 82), Enum.Material.Marble, m)
 
-	part("Lobby", Vector3.new(64, 36, 64), CFrame.new(0, gy + 18, 0), Color3.fromRGB(25, 32, 46), Enum.Material.Glass, m, 0.25)
-	part("LobbyRoof", Vector3.new(72, 4, 72), CFrame.new(0, gy + 37, 0), Color3.fromRGB(40, 45, 55), Enum.Material.Metal, m)
+	part("Lobby", Vector3.new(68, 38, 68), CFrame.new(0, gy + 19, 0), Color3.fromRGB(22, 30, 44), Enum.Material.Glass, m, { transp = 0.28 })
+	part("LobbyRoof", Vector3.new(76, 5, 76), CFrame.new(0, gy + 39.5, 0), Color3.fromRGB(38, 44, 54), Enum.Material.Metal, m)
 
-	local t1Y = gy + 39
-	part("Tier1", Vector3.new(56, 190, 56), CFrame.new(0, t1Y + 95, 0), Color3.fromRGB(22, 36, 58), Enum.Material.Glass, m, 0.15)
-	part("Core", Vector3.new(28, 310, 28), CFrame.new(0, t1Y + 155, 0), Color3.fromRGB(35, 42, 52), Enum.Material.Metal, m)
-	for fy = 28, 175, 32 do
-		part("Belt", Vector3.new(58, 2.2, 58), CFrame.new(0, t1Y + fy, 0), Color3.fromRGB(0, 210, 255), Enum.Material.Neon, m, 0, true)
+	local t1Y = gy + 42
+	part("Tier1Main", Vector3.new(52, 210, 48), CFrame.new(2, t1Y + 105, -3), Color3.fromRGB(20, 34, 56), Enum.Material.Glass, m, { transp = 0.12 })
+	part("Core", Vector3.new(22, 340, 22), CFrame.new(0, t1Y + 170, 0), Color3.fromRGB(32, 40, 50), Enum.Material.Metal, m)
+
+	if DETAIL >= 2 then
+		part("Tier1Side", Vector3.new(28, 160, 36), CFrame.new(-22, t1Y + 80, 8), Color3.fromRGB(26, 40, 62), Enum.Material.Glass, m, { transp = 0.15 })
+		for fy = 30, 190, 40 do
+			neon("Belt", Vector3.new(55, 2.4, 51), CFrame.new(2, t1Y + fy, -3), Color3.fromRGB(0, 220, 255), m)
+		end
 	end
 
-	local t2Y = t1Y + 190
-	part("Tier2", Vector3.new(42, 130, 42), CFrame.new(0, t2Y + 65, -4), Color3.fromRGB(28, 46, 74), Enum.Material.Glass, m, 0.15)
-	part("Crown", Vector3.new(44, 46, 44), CFrame.new(0, t2Y + 138, -4) * CFrame.Angles(math.rad(-22), 0, 0), Color3.fromRGB(35, 55, 85), Enum.Material.Glass, m, 0.15)
-	part("Spire", Vector3.new(4, 80, 4), CFrame.new(0, t2Y + 185, -8), Color3.fromRGB(180, 190, 205), Enum.Material.Metal, m)
-	part("Beacon", Vector3.new(4, 4, 4), CFrame.new(0, t2Y + 226, -8), Color3.fromRGB(255, 40, 40), Enum.Material.Neon, m, 0, true)
+	if DETAIL >= 3 then
+		for y = 20, 200, 42 do
+			deco("FrameH", Vector3.new(54, 1.6, 50), CFrame.new(2, t1Y + y, -3), Color3.fromRGB(55, 65, 80), Enum.Material.Metal, m)
+		end
+		for x = -20, 20, 20 do
+			deco("FrameV", Vector3.new(1.8, 210, 1.8), CFrame.new(x + 2, t1Y + 105, -26), Color3.fromRGB(50, 60, 75), Enum.Material.Metal, m)
+		end
+	end
 
-	-- Посадочная площадка и буква А
-	part("Deck", Vector3.new(54, 3.5, 44), CFrame.new(0, t2Y - 10, 40), Color3.fromRGB(30, 35, 44), Enum.Material.Metal, m)
-	part("DeckRing", Vector3.new(34, 4, 34), CFrame.new(0, t2Y - 9.8, 40), Color3.fromRGB(0, 225, 255), Enum.Material.Neon, m, 0, true)
-	part("LogoRing", Vector3.new(34, 34, 2), CFrame.new(0, t2Y + 55, 18.5), Color3.fromRGB(0, 215, 255), Enum.Material.Neon, m, 0.35, true)
-	part("ALeft", Vector3.new(4, 34, 3.5), CFrame.new(-7, t2Y + 55, 19.3) * CFrame.Angles(0, 0, math.rad(-18)), Color3.fromRGB(170, 245, 255), Enum.Material.Neon, m, 0, true)
-	part("ARight", Vector3.new(4, 34, 3.5), CFrame.new(7, t2Y + 55, 19.3) * CFrame.Angles(0, 0, math.rad(18)), Color3.fromRGB(170, 245, 255), Enum.Material.Neon, m, 0, true)
-	part("ACross", Vector3.new(22, 4, 3.5), CFrame.new(2, t2Y + 52, 19.3), Color3.fromRGB(170, 245, 255), Enum.Material.Neon, m, 0, true)
+	local t2Y = t1Y + 210
+	part("Tier2", Vector3.new(38, 115, 36), CFrame.new(4, t2Y + 57, -6), Color3.fromRGB(26, 44, 72), Enum.Material.Glass, m, { transp = 0.12 })
+	part("Crown", Vector3.new(42, 38, 40), CFrame.new(4, t2Y + 125, -8) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(32, 52, 82), Enum.Material.Glass, m, { transp = 0.15 })
+	part("Spire", Vector3.new(3.5, 70, 3.5), CFrame.new(4, t2Y + 168, -12), Color3.fromRGB(175, 185, 200), Enum.Material.Metal, m)
+	neon("Beacon", Vector3.new(5, 5, 5), CFrame.new(4, t2Y + 205, -12), Color3.fromRGB(255, 45, 45), m)
+
+	-- посадочная платформа (всегда, но детали по LOD)
+	part("Deck", Vector3.new(52, 3.2, 40), CFrame.new(0, t2Y - 8, 38), Color3.fromRGB(28, 34, 42), Enum.Material.Metal, m)
+	neon("DeckRing", Vector3.new(32, 3.5, 32), CFrame.new(0, t2Y - 7.8, 38), Color3.fromRGB(0, 230, 255), m)
+	if DETAIL >= 2 then
+		deco("HMark", Vector3.new(14, 0.4, 2.5), CFrame.new(0, t2Y - 6.4, 38), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, m)
+		deco("HMarkV", Vector3.new(2.5, 0.4, 14), CFrame.new(0, t2Y - 6.4, 38), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, m)
+	end
+
+	-- буква A
+	local aY = t2Y + 48
+	neon("ALeft", Vector3.new(3.5, 32, 3), CFrame.new(-8, aY, 16) * CFrame.Angles(0, 0, math.rad(-16)), Color3.fromRGB(160, 245, 255), m)
+	neon("ARight", Vector3.new(3.5, 32, 3), CFrame.new(8, aY, 16) * CFrame.Angles(0, 0, math.rad(16)), Color3.fromRGB(160, 245, 255), m)
+	neon("ACross", Vector3.new(18, 3.5, 3), CFrame.new(0, aY - 4, 16), Color3.fromRGB(160, 245, 255), m)
+	if DETAIL >= 2 then
+		neon("LogoRing", Vector3.new(30, 30, 1.8), CFrame.new(0, aY, 15.2), Color3.fromRGB(0, 210, 255), m, 0.4)
+	end
 end
 
--- 2. ОСОБНЯК ТОНИ СТАРКА В МАЛИБУ
+-- ===================== 2. MALIBU MANSION =====================
 do
 	local mx, mz = -850, -650
-	local gy = samplePlot(mx, mz, 45, 40)
+	local gy = samplePlot(mx, mz, 50, 45)
 	local m = Instance.new("Model")
 	m.Name = "MalibuMansion"
 	m.Parent = world
 
-	part("CliffBase", Vector3.new(115, 120, 95), CFrame.new(mx, gy - 55, mz), Color3.fromRGB(85, 80, 75), Enum.Material.Slate, m)
-	part("Terrace", Vector3.new(96, 4, 76), CFrame.new(mx, gy + 5, mz), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, m)
-	part("GlassHall", Vector3.new(76, 22, 56), CFrame.new(mx, gy + 18, mz), Color3.fromRGB(140, 210, 240), Enum.Material.Glass, m, 0.45)
-	part("Roof", Vector3.new(88, 3, 68), CFrame.new(mx, gy + 30, mz), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic, m)
-	part("Pool", Vector3.new(36, 2, 18), CFrame.new(mx - 20, gy + 6.5, mz + 25), Color3.fromRGB(0, 205, 255), Enum.Material.Neon, m, 0, true)
-	-- Подземная мастерская
-	part("Workshop", Vector3.new(72, 3, 56), CFrame.new(mx, gy - 14, mz), Color3.fromRGB(38, 44, 54), Enum.Material.Metal, m)
-	part("HoloTable", Vector3.new(12, 3, 12), CFrame.new(mx, gy - 11, mz), Color3.fromRGB(0, 220, 255), Enum.Material.Neon, m, 0, true)
+	part("Cliff", Vector3.new(130, 130, 110), CFrame.new(mx, gy - 60, mz), Color3.fromRGB(90, 82, 74), Enum.Material.Slate, m)
+	part("TerraceLow", Vector3.new(100, 3.5, 78), CFrame.new(mx, gy + 4, mz), Color3.fromRGB(240, 240, 238), Enum.Material.SmoothPlastic, m)
+	part("GlassHall", Vector3.new(78, 20, 48), CFrame.new(mx, gy + 14, mz), Color3.fromRGB(150, 215, 245), Enum.Material.Glass, m, { transp = 0.42 })
+	part("Roof", Vector3.new(86, 2.5, 56), CFrame.new(mx, gy + 25, mz), Color3.fromRGB(250, 250, 248), Enum.Material.SmoothPlastic, m)
+
+	if DETAIL >= 2 then
+		part("TerraceHigh", Vector3.new(72, 3, 52), CFrame.new(mx + 8, gy + 22, mz - 6), Color3.fromRGB(245, 245, 243), Enum.Material.SmoothPlastic, m)
+		for i = -1, 1, 2 do
+			part("Col", Vector3.new(2.8, 20, 2.8), CFrame.new(mx + i * 28, gy + 14, mz + 22), Color3.fromRGB(250, 250, 248), Enum.Material.SmoothPlastic, m)
+		end
+		part("Pool", Vector3.new(34, 1.8, 16), CFrame.new(mx - 28, gy + 5.5, mz + 28), Color3.fromRGB(0, 200, 255), Enum.Material.Neon, m, { night = true })
+	end
+
+	if DETAIL >= 3 then
+		part("HeliPad", Vector3.new(28, 1.2, 28), CFrame.new(mx + 18, gy + 24, mz - 22), Color3.fromRGB(40, 44, 50), Enum.Material.Metal, m)
+		neon("HeliRing", Vector3.new(22, 1.4, 22), CFrame.new(mx + 18, gy + 24.3, mz - 22), Color3.fromRGB(0, 230, 255), m)
+		deco("HMark", Vector3.new(10, 0.3, 1.8), CFrame.new(mx + 18, gy + 24.8, mz - 22), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, m)
+		deco("HMarkV", Vector3.new(1.8, 0.3, 10), CFrame.new(mx + 18, gy + 24.8, mz - 22), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, m)
+
+		part("WorkshopFloor", Vector3.new(80, 2.5, 60), CFrame.new(mx, gy - 16, mz), Color3.fromRGB(30, 36, 46), Enum.Material.Metal, m)
+		neon("HoloTable", Vector3.new(10, 2.5, 10), CFrame.new(mx, gy - 13.5, mz), Color3.fromRGB(0, 230, 255), m)
+		for i = -1, 1 do
+			part("SuitPad", Vector3.new(8, 1.2, 8), CFrame.new(mx + i * 22, gy - 14.5, mz - 18), Color3.fromRGB(45, 50, 60), Enum.Material.Metal, m)
+			neon("SuitLight", Vector3.new(6, 0.4, 6), CFrame.new(mx + i * 22, gy - 13.8, mz - 18), Color3.fromRGB(0, 200, 255), m)
+		end
+	end
 end
 
--- 3. АЭРОПОРТ И БАЗА МСТИТЕЛЕЙ
+-- ===================== 3. AVENGERS AIRPORT =====================
 do
 	local ax, az = 750, 650
-	local gy = samplePlot(ax, az, 140, 80)
+	local gy = samplePlot(ax, az, 150, 90)
 	local m = Instance.new("Model")
 	m.Name = "AvengersAirport"
 	m.Parent = world
 
-	part("RunwayFoundation", Vector3.new(330, 90, 190), CFrame.new(ax, gy - 43, az), Color3.fromRGB(60, 65, 70), Enum.Material.Concrete, m)
-	part("Runway", Vector3.new(300, 1, 44), CFrame.new(ax, gy + 2.5, az + 45), Color3.fromRGB(25, 27, 30), Enum.Material.Asphalt, m)
-	for i = -135, 135, 30 do
-		part("Stripe", Vector3.new(14, 1.1, 2), CFrame.new(ax + i, gy + 2.6, az + 45), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, m)
-		part("LightL", Vector3.new(2, 1.5, 2), CFrame.new(ax + i, gy + 3.2, az + 24), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, m, 0, true)
-		part("LightR", Vector3.new(2, 1.5, 2), CFrame.new(ax + i, gy + 3.2, az + 66), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, m, 0, true)
+	part("Base", Vector3.new(340, 95, 200), CFrame.new(ax, gy - 45, az), Color3.fromRGB(58, 62, 68), Enum.Material.Concrete, m)
+	part("Runway", Vector3.new(310, 1.2, 42), CFrame.new(ax, gy + 2.2, az + 48), Color3.fromRGB(22, 24, 28), Enum.Material.Asphalt, m)
+
+	local step = DETAIL >= 3 and 28 or 40
+	for i = -140, 140, step do
+		deco("Stripe", Vector3.new(12, 0.3, 1.8), CFrame.new(ax + i, gy + 2.5, az + 48), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic, m)
+		if DETAIL >= 2 then
+			neon("LightL", Vector3.new(1.8, 1.2, 1.8), CFrame.new(ax + i, gy + 3, az + 28), Color3.fromRGB(255, 210, 60), m)
+			neon("LightR", Vector3.new(1.8, 1.2, 1.8), CFrame.new(ax + i, gy + 3, az + 68), Color3.fromRGB(255, 210, 60), m)
+		end
 	end
-	part("Hangar", Vector3.new(95, 36, 68), CFrame.new(ax - 60, gy + 20, az - 35), Color3.fromRGB(160, 170, 180), Enum.Material.Metal, m)
-	part("AvengersHQ", Vector3.new(115, 48, 62), CFrame.new(ax + 75, gy + 26, az - 35), Color3.fromRGB(210, 215, 225), Enum.Material.Glass, m, 0.2)
+
+	part("Hangar", Vector3.new(100, 38, 70), CFrame.new(ax - 70, gy + 21, az - 40), Color3.fromRGB(155, 165, 175), Enum.Material.Metal, m)
+	part("HQ", Vector3.new(120, 50, 64), CFrame.new(ax + 80, gy + 27, az - 38), Color3.fromRGB(205, 212, 220), Enum.Material.Glass, m, { transp = 0.18 })
+
+	if DETAIL >= 2 then
+		part("TowerBase", Vector3.new(14, 55, 14), CFrame.new(ax + 30, gy + 29, az + 10), Color3.fromRGB(70, 78, 88), Enum.Material.Concrete, m)
+		part("TowerCab", Vector3.new(22, 12, 22), CFrame.new(ax + 30, gy + 60, az + 10), Color3.fromRGB(180, 210, 230), Enum.Material.Glass, m, { transp = 0.25 })
+		neon("TowerLight", Vector3.new(4, 4, 4), CFrame.new(ax + 30, gy + 68, az + 10), Color3.fromRGB(255, 80, 40), m)
+	end
+
+	if DETAIL >= 3 then
+		local qx, qz = ax - 40, az - 55
+		part("QBody", Vector3.new(28, 8, 14), CFrame.new(qx, gy + 8, qz), Color3.fromRGB(45, 50, 58), Enum.Material.Metal, m)
+		part("QWingL", Vector3.new(18, 1.5, 6), CFrame.new(qx - 6, gy + 9, qz + 12) * CFrame.Angles(0, 0, math.rad(12)), Color3.fromRGB(55, 60, 70), Enum.Material.Metal, m)
+		part("QWingR", Vector3.new(18, 1.5, 6), CFrame.new(qx - 6, gy + 9, qz - 12) * CFrame.Angles(0, 0, math.rad(-12)), Color3.fromRGB(55, 60, 70), Enum.Material.Metal, m)
+		part("QCockpit", Vector3.new(8, 5, 8), CFrame.new(qx + 14, gy + 9, qz), Color3.fromRGB(100, 180, 220), Enum.Material.Glass, m, { transp = 0.3 })
+		neon("QEngineL", Vector3.new(4, 4, 4), CFrame.new(qx - 12, gy + 8, qz + 8), Color3.fromRGB(0, 200, 255), m)
+		neon("QEngineR", Vector3.new(4, 4, 4), CFrame.new(qx - 12, gy + 8, qz - 8), Color3.fromRGB(0, 200, 255), m)
+	end
 end
 
--- 4. НЬЮ-ЙОРК И ПРИГОРОД (ТОЛЬКО НА РОВНЫХ УЧАСТКАХ, БЕЗ ВРЕЗАНИЯ В ГОРЫ)
-local spacing = 135
-local lotSize = 105
+-- ===================== 4. ГОРОД =====================
+local spacing = 140
+local lotSize = 108
 
-for gx = -5, 5 do
-	for gz = -5, 5 do
-		if gx == 0 and gz == 0 then continue end
-		local cx, cz = gx * spacing, gz * spacing
-		local maxY, minY, isWater = samplePlot(cx, cz, lotSize * 0.45, lotSize * 0.45)
+local function addRoadMarkings(cx: number, cz: number, maxY: number, parent: Instance)
+	if DETAIL < 2 then return end
+	local step = DETAIL >= 3 and 18 or 28
+	for i = -50, 50, step do
+		deco("Dash", Vector3.new(8, 0.25, 1.2), CFrame.new(cx + i, maxY + 0.4, cz), Color3.fromRGB(245, 245, 200), Enum.Material.SmoothPlastic, parent)
+	end
+	if DETAIL >= 3 then
+		deco("SolidL", Vector3.new(110, 0.25, 0.7), CFrame.new(cx, maxY + 0.35, cz - 3.5), Color3.fromRGB(245, 245, 200), Enum.Material.SmoothPlastic, parent)
+		deco("SolidR", Vector3.new(110, 0.25, 0.7), CFrame.new(cx, maxY + 0.35, cz + 3.5), Color3.fromRGB(245, 245, 200), Enum.Material.SmoothPlastic, parent)
+	end
+end
 
-		-- Пропускаем воду и крутые горные склоны (перепад высот > 18 блоков)
-		if isWater or (maxY - minY) > 18 then continue end
+local function addCrosswalk(cx: number, cz: number, maxY: number, parent: Instance)
+	if DETAIL < 2 then return end
+	for i = -8, 8, 4 do
+		deco("Zebra", Vector3.new(2.2, 0.3, 14), CFrame.new(cx + i, maxY + 0.4, cz), Color3.fromRGB(250, 250, 250), Enum.Material.SmoothPlastic, parent)
+	end
+end
 
-		local dist = math.max(math.abs(gx), math.abs(gz))
-		local baseDepth = (maxY - minY) + 35
+local function addStreetFurniture(cx: number, cz: number, maxY: number, lot: number, parent: Instance)
+	local lx = cx + lot * 0.48
+	local lz = cz + lot * 0.48
+	part("Pole", Vector3.new(0.7, 13, 0.7), CFrame.new(lx, maxY + 6.5, lz), Color3.fromRGB(40, 45, 52), Enum.Material.Metal, parent)
+	neon("Bulb", Vector3.new(2, 0.9, 1.3), CFrame.new(lx + 0.9, maxY + 13, lz), Color3.fromRGB(255, 230, 160), parent)
 
-		if dist <= 3 then
-			-- Бетонный тротуар и дорога вокруг квартала
-			part("Sidewalk", Vector3.new(lotSize + 8, baseDepth, lotSize + 8), CFrame.new(cx, maxY - baseDepth / 2 + 0.5, cz), Color3.fromRGB(85, 90, 98), Enum.Material.Concrete, world)
-			part("Road", Vector3.new(spacing, baseDepth - 0.6, spacing), CFrame.new(cx, maxY - baseDepth / 2, cz), Color3.fromRGB(28, 30, 35), Enum.Material.Asphalt, world)
+	if DETAIL >= 3 and rng:NextNumber() > 0.5 then
+		deco("Bench", Vector3.new(5, 0.6, 1.4), CFrame.new(lx - 6, maxY + 1.1, lz - 2), Color3.fromRGB(90, 60, 40), Enum.Material.Wood, parent)
+		deco("BenchLeg", Vector3.new(0.4, 1.1, 1.2), CFrame.new(lx - 7.5, maxY + 0.6, lz - 2), Color3.fromRGB(50, 50, 55), Enum.Material.Metal, parent)
+		deco("BenchLeg2", Vector3.new(0.4, 1.1, 1.2), CFrame.new(lx - 4.5, maxY + 0.6, lz - 2), Color3.fromRGB(50, 50, 55), Enum.Material.Metal, parent)
+	end
+	if DETAIL >= 3 and rng:NextNumber() > 0.55 then
+		deco("Hydrant", Vector3.new(1.1, 2.2, 1.1), CFrame.new(lx - 10, maxY + 1.2, lz + 3), Color3.fromRGB(200, 40, 40), Enum.Material.Metal, parent)
+	end
+end
 
-			-- Многоярусный небоскрёб с крышей и вентиляцией
-			local w = rng:NextNumber(lotSize * 0.62, lotSize * 0.82)
-			local d = rng:NextNumber(lotSize * 0.62, lotSize * 0.82)
-			local h = rng:NextNumber(95, 270)
-			part("TowerLower", Vector3.new(w, h * 0.7, d), CFrame.new(cx, maxY + h * 0.35, cz), Color3.fromRGB(30, 38, 52), Enum.Material.Glass, world, 0.1)
-			part("TowerUpper", Vector3.new(w * 0.78, h * 0.3, d * 0.78), CFrame.new(cx, maxY + h * 0.85, cz), Color3.fromRGB(38, 48, 66), Enum.Material.Glass, world, 0.1)
-			part("RoofUnit", Vector3.new(w * 0.35, 8, d * 0.35), CFrame.new(cx, maxY + h + 4, cz), Color3.fromRGB(90, 95, 105), Enum.Material.Metal, world)
+local function addParkedCar(cx: number, cz: number, maxY: number, parent: Instance)
+	if DETAIL < 3 then return end
+	local ox = rng:NextNumber(-35, 35)
+	local oz = rng:NextNumber(-35, 35)
+	local bodyCol = Color3.fromRGB(rng:NextInteger(30, 180), rng:NextInteger(30, 100), rng:NextInteger(30, 100))
+	part("CarBody", Vector3.new(9, 2.4, 4.2), CFrame.new(cx + ox, maxY + 1.8, cz + oz), bodyCol, Enum.Material.SmoothPlastic, parent)
+	part("CarCabin", Vector3.new(5, 1.6, 3.8), CFrame.new(cx + ox - 0.5, maxY + 3.4, cz + oz), Color3.fromRGB(40, 80, 120), Enum.Material.Glass, parent, { transp = 0.35, noCollide = true, noShadow = true })
+	for _, off in ipairs({ Vector3.new(2.5, 0.7, 2), Vector3.new(-2.5, 0.7, 2), Vector3.new(2.5, 0.7, -2), Vector3.new(-2.5, 0.7, -2) }) do
+		deco("Wheel", Vector3.new(1.2, 1.2, 0.6), CFrame.new(cx + ox + off.X, maxY + off.Y, cz + oz + off.Z), Color3.fromRGB(20, 20, 22), Enum.Material.SmoothPlastic, parent)
+	end
+end
 
-			local winCol = if rng:NextNumber() > 0.5 then Color3.fromRGB(0, 210, 255) else Color3.fromRGB(255, 200, 90)
-			for by = 30, h * 0.68, 42 do
-				part("WinBand", Vector3.new(w + 0.6, 3, d + 0.6), CFrame.new(cx, maxY + by, cz), winCol, Enum.Material.Neon, world, 0, true)
+local function buildSkyscraper(cx: number, cz: number, maxY: number, style: number, parent: Instance)
+	local w = rng:NextNumber(58, 78)
+	local d = rng:NextNumber(54, 74)
+	local h = rng:NextNumber(110, 240)
+
+	if style == 1 then
+		local h1, h2, h3 = h * 0.55, h * 0.28, h * 0.17
+		part("Base", Vector3.new(w, h1, d), CFrame.new(cx, maxY + h1 * 0.5, cz), Color3.fromRGB(55, 60, 70), Enum.Material.Concrete, parent)
+		part("Mid", Vector3.new(w * 0.78, h2, d * 0.78), CFrame.new(cx, maxY + h1 + h2 * 0.5, cz), Color3.fromRGB(65, 70, 80), Enum.Material.Concrete, parent)
+		part("Top", Vector3.new(w * 0.55, h3, d * 0.55), CFrame.new(cx, maxY + h1 + h2 + h3 * 0.5, cz), Color3.fromRGB(75, 80, 90), Enum.Material.Concrete, parent)
+		if DETAIL >= 2 then
+			deco("Cornice1", Vector3.new(w + 2, 2.5, d + 2), CFrame.new(cx, maxY + h1, cz), Color3.fromRGB(90, 95, 105), Enum.Material.Concrete, parent)
+			part("Spire", Vector3.new(3, 28, 3), CFrame.new(cx, maxY + h + 14, cz), Color3.fromRGB(160, 165, 175), Enum.Material.Metal, parent)
+		end
+	elseif style == 2 then
+		part("GlassTower", Vector3.new(w, h, d), CFrame.new(cx, maxY + h * 0.5, cz), Color3.fromRGB(28, 42, 62), Enum.Material.Glass, parent, { transp = 0.12 })
+		if DETAIL >= 2 then
+			local step = DETAIL >= 3 and 32 or 48
+			for y = 18, h - 20, step do
+				deco("Belt", Vector3.new(w + 0.8, 1.8, d + 0.8), CFrame.new(cx, maxY + y, cz), Color3.fromRGB(50, 58, 70), Enum.Material.Metal, parent)
 			end
-
-			if dist == 1 then
-				part("Billboard", Vector3.new(w * 0.65, 20, 1.5), CFrame.new(cx, maxY + 30, cz + d / 2 + 1), Color3.fromRGB(255, 70, 140), Enum.Material.Neon, world, 0, true)
+			local winCol = if rng:NextNumber() > 0.45 then Color3.fromRGB(0, 210, 255) else Color3.fromRGB(255, 200, 90)
+			for by = 28, h * 0.85, (DETAIL >= 3 and 38 or 55) do
+				neon("WinBand", Vector3.new(w + 0.4, 2.8, d + 0.4), CFrame.new(cx, maxY + by, cz), winCol, parent)
 			end
-
-			-- Фонарь и дерево на углу тротуара
-			local lx, lz = cx + lotSize * 0.5, cz + lotSize * 0.5
-			part("Pole", Vector3.new(0.8, 14, 0.8), CFrame.new(lx, maxY + 7.5, lz), Color3.fromRGB(45, 50, 58), Enum.Material.Metal, world)
-			part("Bulb", Vector3.new(2.2, 1, 1.4), CFrame.new(lx + 1, maxY + 14.5, lz), Color3.fromRGB(255, 225, 150), Enum.Material.Neon, world, 0, true)
-			part("Trunk", Vector3.new(1.8, 10, 1.8), CFrame.new(lx - 8, maxY + 5.5, lz), Color3.fromRGB(95, 65, 45), Enum.Material.Wood, world)
-			part("Leaves", Vector3.new(11, 11, 11), CFrame.new(lx - 8, maxY + 13, lz), Color3.fromRGB(55, 115, 55), Enum.Material.Grass, world)
-		else
-			-- Пригородные коттеджи
-			part("Yard", Vector3.new(lotSize, baseDepth, lotSize), CFrame.new(cx, maxY - baseDepth / 2 + 0.3, cz), Color3.fromRGB(65, 115, 60), Enum.Material.Grass, world)
-			for i = -1, 1, 2 do
-				local hx = cx + i * 26
-				part("House", Vector3.new(26, 18, 22), CFrame.new(hx, maxY + 9, cz), Color3.fromRGB(220, 210, 195), Enum.Material.SmoothPlastic, world)
-				part("Roof", Vector3.new(28, 5, 24), CFrame.new(hx, maxY + 20.5, cz), Color3.fromRGB(95, 55, 45), Enum.Material.Slate, world)
+		end
+	else
+		part("Residential", Vector3.new(w, h, d), CFrame.new(cx, maxY + h * 0.5, cz), Color3.fromRGB(180, 170, 155), Enum.Material.Concrete, parent)
+		if DETAIL >= 2 then
+			local step = DETAIL >= 3 and 28 or 40
+			for by = 22, h - 30, step do
+				deco("Balcony", Vector3.new(w * 0.7, 1.2, 3.5), CFrame.new(cx, maxY + by, cz + d * 0.5 + 1.5), Color3.fromRGB(160, 155, 145), Enum.Material.Concrete, parent)
 			end
+			part("Entrance", Vector3.new(10, 8, 4), CFrame.new(cx, maxY + 4, cz + d * 0.5 + 1), Color3.fromRGB(40, 45, 55), Enum.Material.Glass, parent, { transp = 0.3 })
+		end
+		if DETAIL >= 3 then
+			deco("FireEsc", Vector3.new(2.5, h * 0.7, 0.4), CFrame.new(cx + w * 0.48, maxY + h * 0.4, cz), Color3.fromRGB(90, 50, 40), Enum.Material.Metal, parent)
+			deco("Awning", Vector3.new(12, 0.8, 5), CFrame.new(cx, maxY + 8.5, cz + d * 0.5 + 2), Color3.fromRGB(30, 80, 140), Enum.Material.Metal, parent)
+		end
+	end
+
+	-- крыша
+	local roofY = maxY + h
+	if DETAIL >= 2 and rng:NextNumber() > 0.4 then
+		deco("Pad", Vector3.new(16, 0.8, 16), CFrame.new(cx, roofY + 0.5, cz), Color3.fromRGB(50, 55, 62), Enum.Material.Metal, parent)
+		deco("H", Vector3.new(8, 0.3, 1.5), CFrame.new(cx, roofY + 1, cz), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, parent)
+		deco("HV", Vector3.new(1.5, 0.3, 8), CFrame.new(cx, roofY + 1, cz), Color3.fromRGB(240, 240, 240), Enum.Material.SmoothPlastic, parent)
+	end
+	if DETAIL >= 3 then
+		if rng:NextNumber() > 0.5 then
+			for i = 1, 2 do
+				deco("AC", Vector3.new(4, 2.5, 3), CFrame.new(cx + (i - 1.5) * 10, roofY + 1.5, cz + 8), Color3.fromRGB(80, 85, 90), Enum.Material.Metal, parent)
+			end
+		end
+		if rng:NextNumber() > 0.65 then
+			part("WaterTank", Vector3.new(8, 10, 8), CFrame.new(cx - 12, roofY + 6, cz - 10), Color3.fromRGB(70, 75, 85), Enum.Material.Metal, parent)
+		end
+		deco("Antenna", Vector3.new(0.6, 18, 0.6), CFrame.new(cx + 8, roofY + 10, cz - 6), Color3.fromRGB(120, 125, 130), Enum.Material.Metal, parent)
+		neon("AntTip", Vector3.new(1.2, 1.2, 1.2), CFrame.new(cx + 8, roofY + 19, cz - 6), Color3.fromRGB(255, 60, 60), parent)
+	end
+
+	-- витрина / вывеска
+	if DETAIL >= 2 and rng:NextNumber() > 0.35 then
+		part("ShopFront", Vector3.new(w * 0.6, 6, 1.5), CFrame.new(cx, maxY + 4, cz + d * 0.5 + 0.6), Color3.fromRGB(30, 100, 160), Enum.Material.Glass, parent, { transp = 0.25, noCollide = true })
+		if DETAIL >= 3 then
+			neon("Sign", Vector3.new(w * 0.45, 2.5, 0.6), CFrame.new(cx, maxY + 9, cz + d * 0.5 + 1.2), Color3.fromRGB(255, 80, 120), parent)
 		end
 	end
 end
+
+local function buildSuburb(cx: number, cz: number, maxY: number, baseDepth: number, parent: Instance)
+	part("Yard", Vector3.new(lotSize, baseDepth, lotSize), CFrame.new(cx, maxY - baseDepth / 2 + 0.3, cz), Color3.fromRGB(60, 110, 55), Enum.Material.Grass, parent)
+	for i = -1, 1, 2 do
+		local hx = cx + i * 28
+		part("House", Vector3.new(24, 16, 20), CFrame.new(hx, maxY + 8, cz), Color3.fromRGB(225, 215, 200), Enum.Material.SmoothPlastic, parent)
+		part("Roof", Vector3.new(26, 4, 22), CFrame.new(hx, maxY + 18, cz), Color3.fromRGB(100, 55, 40), Enum.Material.Slate, parent)
+		if DETAIL >= 3 then
+			deco("Porch", Vector3.new(8, 0.6, 4), CFrame.new(hx, maxY + 0.5, cz + 11), Color3.fromRGB(200, 190, 175), Enum.Material.Wood, parent)
+			deco("Door", Vector3.new(3, 6, 0.4), CFrame.new(hx, maxY + 3.5, cz + 10.2), Color3.fromRGB(80, 50, 30), Enum.Material.Wood, parent)
+		end
+	end
+end
+
+-- сетка города
+local gridRange = DETAIL == 1 and 4 or 5 -- на Low чуть меньше кварталов
+for gx = -gridRange, gridRange do
+	for gz = -gridRange, gridRange do
+		if gx == 0 and gz == 0 then continue end
+
+		local cx, cz = gx * spacing, gz * spacing
+		local maxY, minY, isWater = samplePlot(cx, cz, lotSize * 0.42, lotSize * 0.42)
+		if isWater or (maxY - minY) > 18 then continue end
+
+		local dist = math.max(math.abs(gx), math.abs(gz))
+		local baseDepth = (maxY - minY) + 32
+
+		if dist <= 3 then
+			part("Sidewalk", Vector3.new(lotSize + 10, baseDepth, lotSize + 10), CFrame.new(cx, maxY - baseDepth / 2 + 0.4, cz), Color3.fromRGB(82, 88, 96), Enum.Material.Concrete, world)
+			part("Road", Vector3.new(spacing - 4, baseDepth - 0.8, spacing - 4), CFrame.new(cx, maxY - baseDepth / 2, cz), Color3.fromRGB(26, 28, 32), Enum.Material.Asphalt, world)
+
+			addRoadMarkings(cx, cz, maxY, world)
+			if math.abs(gx) % 2 == 0 and math.abs(gz) % 2 == 0 then
+				addCrosswalk(cx, cz, maxY, world)
+			end
+
+			buildSkyscraper(cx, cz, maxY, rng:NextInteger(1, 3), world)
+
+			if DETAIL >= 2 then
+				addStreetFurniture(cx, cz, maxY, lotSize, world)
+			end
+			if DETAIL >= 3 and rng:NextNumber() > 0.55 then
+				addParkedCar(cx, cz, maxY, world)
+			end
+
+			if DETAIL >= 2 and dist == 1 and rng:NextNumber() > 0.5 then
+				local tx, tz = cx + lotSize * 0.5, cz + lotSize * 0.5
+				part("TPole", Vector3.new(0.7, 11, 0.7), CFrame.new(tx, maxY + 5.5, tz), Color3.fromRGB(40, 45, 50), Enum.Material.Metal, world)
+				neon("TRed", Vector3.new(1.3, 1.3, 1.3), CFrame.new(tx, maxY + 12, tz), Color3.fromRGB(255, 40, 40), world)
+				if DETAIL >= 3 then
+					neon("TYellow", Vector3.new(1.3, 1.3, 1.3), CFrame.new(tx, maxY + 10.5, tz), Color3.fromRGB(255, 200, 40), world)
+					neon("TGreen", Vector3.new(1.3, 1.3, 1.3), CFrame.new(tx, maxY + 9, tz), Color3.fromRGB(40, 220, 60), world)
+				end
+			end
+
+			if DETAIL >= 2 and dist == 1 and rng:NextNumber() > 0.4 then
+				neon("Billboard", Vector3.new(rng:NextNumber(20, 32), 14, 1.2), CFrame.new(cx, maxY + 28, cz + 40), Color3.fromRGB(255, 70, 140), world)
+			end
+		else
+			buildSuburb(cx, cz, maxY, baseDepth, world)
+		end
+	end
+end
+
+print("[AvengersWorld] Done. Detail =", DETAIL)
