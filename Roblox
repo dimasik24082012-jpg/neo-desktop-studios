@@ -1,141 +1,79 @@
---!strict
-local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local TweenService = game:GetService("TweenService")
+/plan Act as a Senior Roblox Game Architect and Luau Developer. Build a flagship, ultra-polished, lag-free 3D Multiplayer Parkour & Speedrun game inspired by the core movement physics of my custom C++ engine (MPE / ASTREA), with NO combat and NO story.
 
-local player = Players.LocalPlayer
-local character = script.Parent
-local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-local rootPart = character:WaitForChild("HumanoidRootPart") :: BasePart
+CRITICAL PERFORMANCE & SECURITY RULES:
+- Optimize for low-end PCs and mobile devices: use clean modular scripts (`--!strict`), set `CanCollide = false` and `CastShadow = false` on non-solid decorative parts, and keep generated part counts optimized for high FPS.
+- All Currency (Coins), Experience/Levels (XP), Upgrades, Promo Codes, Quests, Shop purchases, DataStore saves, and Admin Panel commands MUST be validated strictly on the Server (`ServerScriptService`) so exploiters cannot cheat.
+- Compatible with R15/R6 avatars and mobile touch controls.
 
--- Настройки Mark 85
-local SUIT_KEY = Enum.KeyCode.C
-local COLORS = {
-	Red = Color3.fromRGB(165, 22, 22),
-	Gold = Color3.fromRGB(218, 175, 55),
-	Arc = Color3.fromRGB(110, 240, 255),
-	Dark = Color3.fromRGB(35, 38, 45)
-}
+BUILD THESE 10 COMPLETE SYSTEMS IN ORDER:
 
-local isEquipped = false
-local isTransforming = false
-local suitParts: { BasePart } = {}
+1. PROGRESSION (LEVELS & XP), ECONOMY, UPGRADES & DATASTORE (`ServerScriptService/DataManager`):
+- Create `leaderstats` for every player with `Level`, `Coins`, and `Wins`, plus tracked values for `XP`, `MaxXP` (`100 * Level`), `BestTime`, `OwnedItems`, `EquippedItems`, `Upgrades` (`MaxStaminaLvl`, `RegenLvl`, `GrappleRangeLvl`, `CoinMagnetLvl`), and `RedeemedCodes`.
+- Save and load all progress via `DataStoreService` (with safe `pcall` fallbacks for Studio testing).
+- Award **XP & Coins** for finishing races, beating personal records, collecting floating **Golden Coins & Blue XP Orbs** on tracks, holding the King of the Hill pad, finding hidden Lobby Secrets, and completing Daily Quests.
+- **Level-Up Rewards:** Celebratory particle/sound burst, "LEVEL UP!" banner, bonus Coins (`Level * 50`), and level-gated titles/trails.
 
--- Создаём невидимый реактор-источник на груди
-local torso = (character:FindFirstChild("UpperTorso") or character:FindFirstChild("Torso")) :: BasePart
-local arcCore = Instance.new("Part")
-arcCore.Name = "ArcReactor"
-arcCore.Size = Vector3.new(0.8, 0.8, 0.2)
-arcCore.Shape = Enum.PartType.Cylinder
-arcCore.Color = COLORS.Arc
-arcCore.Material = Enum.Material.Neon
-arcCore.CanCollide = false
-arcCore.Transparency = 1
-arcCore.Parent = character
+2. ULTRA-DEEP 3D PARKOUR CONTROLLER (`StarterCharacterScripts/ParkourController`):
+Build a fluid, momentum-based 3D parkour system with dynamic camera roll/FOV scaling, trails, particles, and built-in R15/R6 animations:
+- **Momentum & Flow State:** Chaining moves (vault -> slide-jump -> wall-run -> rail grind) builds a "Flow Combo" multiplier (`1x` to `10x`) that boosts top speed and upgrades trail visuals.
+- **Directional Dash (`Q` / `LeftShift` / Mobile Button):** High-speed burst with equipped `Dash Trail`, particles, and cooldown.
+- **Wall Running (Horizontal) & Wall Tic-Tac:** Run along vertical walls (`Raycast` left/right) with smooth camera tilt and leap-off boost, plus rapid zig-zag hops between narrow parallel walls.
+- **Wall Sliding & Wall Jumping:** Slide down walls with friction sparks and push off perpendicularly + upward on `Space`.
+- **Ledge Vaulting, Mantle & Cat-Leap:** Auto-detect waist-high obstacles (`Vault`), chest-high ledges (`Mantle`), and auto-grab ledges near jumps (`Ledge Grab`).
+- **Slide, Slope Boost & Slide-Jump (`C` / `Ctrl`):** Low ground slide that accelerates down slopes, passes under low laser gates, and triggers a high-momentum **Long Slide-Jump** if `Space` is pressed while sliding.
+- **Landing Roll (`C` / `Ctrl` right before landing from high falls):** Cancels fall stun and converts downward fall momentum into forward speed.
+- **Rail Grinding, Ziplines & Monkey Bars:** Automatically snap onto glowing rails/pipes (`Grind`), overhead cables (`Zipline`), and horizontal swing bars (`Monkey Bars`) with sparks and speed boosts.
+- **Energy Grapple Hook (`E` / Right-Click / Mobile Button):** Shoot an energy tether (`Beam`) at grapple anchor rings or high ledges to swing/pull forward using Stamina.
+- **Double Jump, Coyote Time & Jump Buffering:** Responsive `0.15s` jump forgiveness + equipped Double-Jump ring burst.
+- **Glassmorphism Sci-Fi HUD (`StarterGui`):** Bottom-left HUD showing Level & XP progress bar, Stamina bar, Speedometer (studs/s), Flow Combo badge, active move badge, Coin counter, and mobile touch buttons.
 
-local arcWeld = Instance.new("WeldConstraint")
-arcWeld.Part0 = torso
-arcWeld.Part1 = arcCore
-arcCore.CFrame = torso.CFrame * CFrame.new(0, 0.2, -0.55) * CFrame.Angles(0, math.rad(90), 0)
-arcWeld.Parent = arcCore
+3. STUNNING ARCHITECTURAL LOBBY HUB, SHOPS & SECRETS (`Workspace/Lobby`):
+Build a breathtaking, highly detailed futuristic sky-sanctuary / cyber-rooftop hub floating above the clouds (`Y = 500`, separate from the track zone) with marble/metal architecture, glass bridges, neon accents, trees, glowing waterfalls, and lounge areas:
+- **Grand Central Atrium & Sky-Bridge:** Holographic core in the center, viewing balconies overlooking the course arena below, and 5 hidden **Secret Hologram Orbs** tucked on high rooftops/ledges in the lobby (finding all 5 unlocks an exclusive `Secret Seeker` trail + 500 Coins).
+- **Parkour Dojo & Speed-Challenge Playground:** Multi-level warm-up area with wall-run corridors, ziplines, grind rails, grapple targets, monkey bars, bounce pads, speed pads, and a mini "Floor is Lava" obstacle course with a live timer.
+- **King of the Hill Sky-Podium:** Elevated glowing platform that crowns the player who holds it longest and awards passive `+5 Coins` and `+10 XP` every 10 seconds.
+- **Interactive Coin, Upgrade & Cosmetic Shops (`StarterGui/ShopGui`):**
+  - **Suit Upgrades (Max Level 5 each):** `Stamina Capacity`, `Energy Regen`, `Grapple Range`, `Coin Magnet Radius`.
+  - **Dash Trails:** `Cyber Cyan` (Free), `Solar Gold` (150 Coins), `Neon Crimson` (300 Coins), `Phantom Void` (600 Coins), `Rainbow Overdrive` (1200 Coins), `Galaxy Starlight` (Requires Level 10).
+  - **Double-Jump & Footstep Auras:** `Shockwave Ring`, `Flame Burst`, `Lightning Pulse`, `Neon Footsteps`.
+  - **Floating Companion Drones:** Mini glowing spheres following over the player's shoulder giving small perks (`+10% Coin Gain`, `+10% XP Gain`, or `+8% Stamina Regen`).
+  - **Lobby Fun Gadgets (usable ONLY in Lobby):** `Gravity Coil` (250 Coins), `Super Speed Coil` (350 Coins), `Portable Bounce Pad` (500 Coins), `Firework Launcher` (400 Coins).
+  - **Overhead Titles (shows `[Lvl X] Title`):** `Rookie`, `Wall-Runner`, `Speed Demon`, `Sky Walker (Lvl 5)`, `ASTREA Legend (Lvl 15)`.
+- **Lucky Spin Wheel, Free 5-Min Reward Chest & Promo Code Booth:** Includes working promo codes (`ASTREA2026` = 500 Coins, `PARKOUR` = 250 Coins, `SPEED` = 300 XP).
+- **Global & Server Leaderboards:** Sleek glowing SurfaceGuis displaying Top Levels, Top Coins, Top Wins, and Fastest Race Times.
+- **6-Player Matchmaking Portal:** Stepping onto the Match Gate opens a Lobby Config UI where the party leader chooses:
+  - **Theme:** `Cyber City Rooftops`, `Sky High-Rises`, `Industrial Canyon`, `Neon Void`, `Zero-G Space Station`, or `Random Mix`.
+  - **Mode:** `Race to Finish`, `Time Trial (with Personal Best Ghost Replay)`, `Rising Lava Tower`, or `Tag / Infection`.
+  - **Length:** `Short (10 stages)`, `Medium (18 stages)`, `Long (28 stages)`.
 
--- Эффект наночастиц при трансформации
-local nanoEmitter = Instance.new("ParticleEmitter")
-nanoEmitter.Color = ColorSequence.new(COLORS.Arc, COLORS.Red)
-nanoEmitter.Size = NumberSequence.new(0.25, 0)
-nanoEmitter.Lifetime = NumberRange.new(0.3, 0.6)
-nanoEmitter.Rate = 0
-nanoEmitter.Speed = NumberRange.new(2, 5)
-nanoEmitter.Parent = torso
+4. PROCEDURAL 3D PARKOUR LEVEL GENERATOR (`ServerScriptService/LevelGenerator`):
+- Clear `Workspace/ActiveCourse` and generate a brand-new, 100% passable 3D parkour course tailored to Theme, Mode, and Length, scattering collectible spinning **Golden Coins** and **Blue XP Orbs** along risky shortcuts.
+- Include rooftop gaps, parallel wall-run skyscrapers, grind rails, ziplines, monkey bars, low slide gates, vault barriers, grapple rings, moving platforms (`TweenService`), crumbling platforms, speed pads, and bounce pads.
+- Include glowing **Checkpoints**, instant **Checkpoint Reset (`R` key / UI button)**, and fall-zone auto-respawn.
 
--- Функция создания элемента брони поверх части тела
-local function createArmorPlate(limbName: string, sizeOffset: Vector3, color: Color3, material: Enum.Material?, offsetCF: CFrame?): BasePart?
-	local limb = character:FindFirstChild(limbName) :: BasePart?
-	if not limb then return nil end
+5. PERSONAL BEST GHOST REPLAY & SPECTATE SYSTEM (`StarterPlayerScripts/GhostAndSpectate`):
+- Record player positions during `Time Trial` runs and spawn a translucent holographic **Ghost Runner** replaying their personal best run alongside them on future attempts.
+- Add a clean **Spectate UI** (`< Prev Player | Next Player >`) when waiting in the lobby or after finishing a race early.
 
-	local p = Instance.new("Part")
-	p.Name = "Mark85_" .. limbName
-	p.Size = limb.Size + sizeOffset
-	p.Color = color
-	p.Material = material or Enum.Material.Metal
-	p.CanCollide = false
-	p.Massless = true
-	p.Transparency = 1
-	p.CFrame = limb.CFrame * (offsetCF or CFrame.new())
-	p.Parent = character
+6. DAILY QUESTS & ACHIEVEMENTS (`ServerScriptService/QuestManager` & `StarterGui/QuestGui`):
+- Assign 3 random daily/session quests to each player (e.g., *"Perform 25 Wall Jumps"*, *"Finish 2 Races"*, *"Reach an 8x Flow Combo"*, *"Collect 30 Coins"*) with progress bars and a **"Claim Reward"** button.
 
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = limb
-	weld.Part1 = p
-	weld.Parent = p
+7. MULTIPLAYER RACE & REWARDS MANAGER (`ServerScriptService/MatchManager`):
+- Manage 1 to 6 players per match: 3-2-1-GO freeze countdown, top-center HUD (Timer, Checkpoint progress, Live Rank `1st/6`), podium Results Screen with Coin/XP/Win payouts, and instant "Return to Lobby" or "Next Map" options.
 
-	table.insert(suitParts, p)
-	return p
-end
+8. PLAYER SETTINGS, GIFT COINS & EMOTES MENU (`StarterGui/SettingsGui`):
+- Clean top-right buttons for **Settings** (Music/SFX volume, **Low-GFX Mode** to hide extra particles for max FPS on weak devices, FOV Slider), **Lobby Parkour Emotes**, and **Gift Coins** to another player in the server.
 
--- Сборка деталей Mark 85 (адаптация под R15 и R6)
-local function buildMark85()
-	local isR15 = (humanoid.RigType == Enum.HumanoidRigType.R15)
-	if isR15 then
-		createArmorPlate("UpperTorso", Vector3.new(0.15, 0.1, 0.15), COLORS.Red)
-		createArmorPlate("LowerTorso", Vector3.new(0.12, 0.08, 0.12), COLORS.Red)
-		createArmorPlate("LeftUpperArm", Vector3.new(0.1, 0.05, 0.1), COLORS.Red)
-		createArmorPlate("RightUpperArm", Vector3.new(0.1, 0.05, 0.1), COLORS.Red)
-		createArmorPlate("LeftLowerArm", Vector3.new(0.1, 0.05, 0.1), COLORS.Gold)
-		createArmorPlate("RightLowerArm", Vector3.new(0.1, 0.05, 0.1), COLORS.Gold)
-		createArmorPlate("LeftUpperLeg", Vector3.new(0.1, 0.05, 0.1), COLORS.Gold)
-		createArmorPlate("RightUpperLeg", Vector3.new(0.1, 0.05, 0.1), COLORS.Gold)
-		createArmorPlate("LeftLowerLeg", Vector3.new(0.1, 0.05, 0.1), COLORS.Red)
-		createArmorPlate("RightLowerLeg", Vector3.new(0.1, 0.05, 0.1), COLORS.Red)
-	else
-		createArmorPlate("Torso", Vector3.new(0.15, 0.1, 0.15), COLORS.Red)
-		createArmorPlate("Left Arm", Vector3.new(0.1, 0.05, 0.1), COLORS.Gold)
-		createArmorPlate("Right Arm", Vector3.new(0.1, 0.05, 0.1), COLORS.Gold)
-		createArmorPlate("Left Leg", Vector3.new(0.1, 0.05, 0.1), COLORS.Red)
-		createArmorPlate("Right Leg", Vector3.new(0.1, 0.05, 0.1), COLORS.Red)
-	end
+9. SECURE SERVER-VALIDATED ADMIN PANEL (`ServerScriptService/AdminSystem` & `StarterGui/AdminPanel`):
+- Automatically grant Admin access to `game.CreatorId` and any UserId in an `ADMIN_IDS` table.
+- Show a sleek `[ADMIN]` toggle button (and `F2` hotkey) ONLY to verified admins.
+- Include server-validated controls:
+  - **Economy & Levels:** Give Coins (`+500`, `+5000`), Add Levels (`+1`, `+5`), Unlock All Shop Items for Self.
+  - **Match Controls:** Force Start Match, Regenerate New Map immediately, Teleport All to Lobby, Teleport All to Finish, Toggle Low Gravity / Super Speed server event.
+  - **Player Controls:** Teleport to Player, Bring Player to Me, Toggle Admin Fly (`Noclip`), Infinite Stamina, Freeze/Unfreeze Player, Kick Player.
+  - **Server Announcement:** Broadcast a styled banner message across every player's screen.
 
-	-- Шлем и светящиеся глаза
-	local head = character:FindFirstChild("Head") :: BasePart?
-	if head then
-		createArmorPlate("Head", Vector3.new(0.15, 0.15, 0.15), COLORS.Red)
-		createArmorPlate("Head", Vector3.new(-0.2, -0.2, 0.05), COLORS.Gold, Enum.Material.Metal, CFrame.new(0, -0.05, -0.45))
-		createArmorPlate("Head", Vector3.new(-0.5, -0.8, 0.05), COLORS.Arc, Enum.Material.Neon, CFrame.new(0, 0.1, -0.58))
-	end
-end
+10. SOUND & LIGHTING POLISH:
+- Add clean sound effects (`SoundService`) for Level Up, Coin/XP pickup, Shop purchase, Dash, Grapple, Rail Grind, Wall Jump, Landing Roll, Checkpoint, Countdown, and Victory, plus atmospheric `Lighting` (`Atmosphere` + subtle `BloomEffect`).
 
-buildMark85()
-
--- Анимация активации/деактивации нанокостюма
-local function toggleSuit()
-	if isTransforming or humanoid.Health <= 0 then return end
-	isTransforming = true
-	isEquipped = not isEquipped
-
-	-- Записываем статус костюма в атрибуты персонажа (для скриптов полёта и оружия)
-	character:SetAttribute("Mark85Equipped", isEquipped)
-
-	nanoEmitter.Rate = 120
-	local targetTransp = if isEquipped then 0 else 1
-
-	-- Сначала загорается реактор
-	TweenService:Create(arcCore, TweenInfo.new(0.25), { Transparency = targetTransp }):Play()
-	task.wait(0.15)
-
-	-- Волна наночастиц по остальным частям тела
-	for i, part in ipairs(suitParts) do
-		TweenService:Create(part, TweenInfo.new(0.3, Enum.EasingStyle.Quad), { Transparency = targetTransp }):Play()
-		if i % 2 == 0 then task.wait(0.06) end
-	end
-
-	task.wait(0.2)
-	nanoEmitter.Rate = 0
-	isTransforming = false
-end
-
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed then return end
-	if input.KeyCode == SUIT_KEY then
-		toggleSuit()
-	end
-end)
+Start by outlining the plan and building the systems step by step.
