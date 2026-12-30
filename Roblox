@@ -1,503 +1,193 @@
 --!strict
-local Players = game:GetService("Players")
-local UserInputService = game:GetService("UserInputService")
-local ContextActionService = game:GetService("ContextActionService")
-local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
-
-local player = Players.LocalPlayer
-local character = script.Parent
-local humanoid = character:WaitForChild("Humanoid") :: Humanoid
-local rootPart = character:WaitForChild("HumanoidRootPart") :: BasePart
-local camera = workspace.CurrentCamera
+local Lighting = game:GetService("Lighting")
 
 local CONFIG = {
-	DashKey = Enum.KeyCode.Q,
-	DashAltKey = Enum.KeyCode.LeftShift,
-	DashSpeed = 75,
-	DashDuration = 0.18,
-	DashCooldown = 1.0,
-	DashStaminaCost = 30,
-	DashFOV = 86,
-
-	WallDetectDist = 2.6,
-	WallSlideMaxFall = -10,
-	WallJumpPush = 45,
-	WallJumpUp = 58,
-	WallJumpCooldown = 0.25,
-	WallJumpStaminaCost = 20,
-
-	MaxStamina = 100,
-	StaminaRegenRate = 22,
-	StaminaRegenDelay = 0.65,
-
-	CoyoteTime = 0.14,
-	JumpBufferTime = 0.14,
-	MobileDashAction = "ParkourMobileDash",
+	CityRadius = 3,          -- Размер центра (7x7 кварталов — оптимально для FPS)
+	SuburbRadius = 5,        -- Радиус пригорода вокруг центра
+	BlockSpacing = 125,
+	RoadWidth = 24,
+	MalibuPos = Vector3.new(-850, 0, -650),
+	AirportPos = Vector3.new(750, 0, 650),
 }
 
--- Автоматический выбор официальных встроенных ID анимаций под R15 / R6
-local ANIM_IDS: { [string]: string } = if humanoid.RigType == Enum.HumanoidRigType.R15
-	then {
-		Dash = "rbxassetid://13978512316",
-		WallSlide = "rbxassetid://507765644",
-		WallJump = "rbxassetid://507765000",
-	}
-	else {
-		Dash = "rbxassetid://45828430",
-		WallSlide = "rbxassetid://180436334",
-		WallJump = "rbxassetid://125750702",
-	}
+local oldWorld = workspace:FindFirstChild("MarvelWorld")
+if oldWorld then oldWorld:Destroy() end
 
-local isDestroyed = false
-local isDashing = false
-local canDash = true
-local isWallSliding = false
-local lastWallNormal: Vector3? = nil
-local lastWallJumpTime = -math.huge
-local lastDashEndTime = -math.huge
-local lastWallSlideTime = -math.huge
+local worldFolder = Instance.new("Folder")
+worldFolder.Name = "MarvelWorld"
+worldFolder.Parent = workspace
 
-local stamina = CONFIG.MaxStamina
-local lastStaminaSpendTime = -math.huge
-
-local lastGroundedTime = -math.huge
-local lastJumpRequestTime = -math.huge
-local defaultFOV = camera and camera.FieldOfView or 70
-local fovTween: Tween? = nil
-
-local connections: { RBXScriptConnection } = {}
-local cleanupInstances: { Instance } = {}
+local rng = Random.new(85)
 
 local rayParams = RaycastParams.new()
-rayParams.FilterDescendantsInstances = { character }
-rayParams.FilterType = Enum.RaycastFilterType.Exclude
+rayParams.FilterType = Enum.RaycastFilterType.Include
+rayParams.FilterDescendantsInstances = { workspace.Terrain }
 
--- Animator & анимации (совместимо с R6/R15)
-local animator: Animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator")
-if not animator.Parent then
-	animator.Parent = humanoid
+-- Поиск точной высоты поверхности гор/равнин (возвращает Y и флаг воды)
+local function getGroundHeight(x: number, z: number): (number, boolean)
+	local result = workspace:Raycast(Vector3.new(x, 800, z), Vector3.new(0, -1200, 0), rayParams)
+	if result then
+		local isWater = (result.Material == Enum.Material.Water)
+		return result.Position.Y, isWater
+	end
+	return 0, false
 end
 
-local tracks: { [string]: AnimationTrack? } = {}
-for name, id in pairs(ANIM_IDS) do
-	if id ~= "rbxassetid://0" and id ~= "" then
-		local anim = Instance.new("Animation")
-		anim.AnimationId = id
-		local ok, track = pcall(function()
-			return animator:LoadAnimation(anim)
-		end)
-		if ok and track then
-			track.Priority = if name == "WallSlide" then Enum.AnimationPriority.Movement else Enum.AnimationPriority.Action
-			track.Looped = (name == "WallSlide")
-			tracks[name] = track
-		end
-		anim:Destroy()
-	end
+local function part(name: string, size: Vector3, cframe: CFrame, color: Color3, mat: Enum.Material, parent: Instance, transparency: number?): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = mat
+	p.Transparency = transparency or 0
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
 end
 
-local function playTrack(name: string, fadeTime: number?)
-	local track = tracks[name]
-	if not track then return end
-	for otherName, otherTrack in pairs(tracks) do
-		if otherName ~= name and otherTrack and otherTrack.IsPlaying then
-			otherTrack:Stop(0.1)
-		end
-	end
-	if not track.IsPlaying then
-		track:Play(fadeTime or 0.08)
-	end
+-- 1. БАШНЯ СТАРКА / МСТИТЕЛЕЙ В ЦЕНТРЕ ГОРОДА
+local function buildStarkTower(x: number, z: number)
+	local gy, _ = getGroundHeight(x, z)
+	local model = Instance.new("Model")
+	model.Name = "StarkTower"
+	model.Parent = worldFolder
+
+	local baseH = 380
+	-- Основная башня
+	part("MainShaft", Vector3.new(54, baseH, 54), CFrame.new(x, gy + baseH / 2, z), Color3.fromRGB(24, 34, 52), Enum.Material.Glass, model)
+	-- Верхушка со скосом и посадочной площадкой
+	part("UpperSpire", Vector3.new(34, 110, 34), CFrame.new(x, gy + baseH + 45, z - 6), Color3.fromRGB(30, 45, 70), Enum.Material.Glass, model)
+	part("LandingDeck", Vector3.new(58, 4, 46), CFrame.new(x, gy + baseH - 25, z + 26), Color3.fromRGB(35, 40, 50), Enum.Material.Metal, model)
+	local padLight = part("PadNeon", Vector3.new(36, 4.4, 36), CFrame.new(x, gy + baseH - 24.8, z + 26), Color3.fromRGB(0, 220, 255), Enum.Material.Neon, model)
+	padLight:SetAttribute("NightLight", true)
+
+	-- Неоновые рёбра и логотип-реактор на фасаде
+	local logo = part("ArcLogo", Vector3.new(26, 26, 3), CFrame.new(x, gy + baseH - 65, z + 27.5), Color3.fromRGB(0, 230, 255), Enum.Material.Neon, model)
+	logo:SetAttribute("NightLight", true)
 end
 
-local function stopTrack(name: string, fadeTime: number?)
-	local track = tracks[name]
-	if track and track.IsPlaying then
-		track:Stop(fadeTime or 0.1)
-	end
+-- 2. ОСОБНЯК ТОНИ СТАРКА В МАЛИБУ (на краю карты)
+local function buildMalibuMansion(pos: Vector3)
+	local gy, _ = getGroundHeight(pos.X, pos.Z)
+	local model = Instance.new("Model")
+	model.Name = "MalibuMansion"
+	model.Parent = worldFolder
+
+	-- Скальный фундамент-опора, чтобы дом красиво стоял даже на склоне горы
+	part("CliffFoundation", Vector3.new(110, 80, 90), CFrame.new(pos.X, gy - 35, pos.Z), Color3.fromRGB(85, 80, 75), Enum.Material.Slate, model)
+	-- Главная белая бетонная терраса и стеклянный панорамный зал
+	part("MainDeck", Vector3.new(95, 4, 75), CFrame.new(pos.X, gy + 5, pos.Z), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, model)
+	part("GlassLivingRoom", Vector3.new(75, 22, 55), CFrame.new(pos.X, gy + 18, pos.Z), Color3.fromRGB(140, 210, 240), Enum.Material.Glass, model, 0.45)
+	part("RoofOverhang", Vector3.new(88, 3, 68), CFrame.new(pos.X, gy + 30, pos.Z), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic, model)
+	-- Бассейн с подсветкой
+	local pool = part("InfinityPool", Vector3.new(35, 2, 18), CFrame.new(pos.X - 20, gy + 6.5, pos.Z + 25), Color3.fromRGB(0, 200, 255), Enum.Material.Neon, model)
+	pool:SetAttribute("NightLight", true)
+	-- Подземная мастерская Железного человека с подсветкой
+	part("WorkshopFloor", Vector3.new(70, 3, 55), CFrame.new(pos.X, gy - 14, pos.Z), Color3.fromRGB(40, 45, 55), Enum.Material.Metal, model)
+	local holoTable = part("HoloTable", Vector3.new(12, 3, 12), CFrame.new(pos.X, gy - 11, pos.Z), Color3.fromRGB(0, 220, 255), Enum.Material.Neon, model)
+	holoTable:SetAttribute("NightLight", true)
 end
 
--- Визуальные эффекты (Trail + ParticleEmitter)
-local attTop = Instance.new("Attachment")
-attTop.Position = Vector3.new(0, 1.2, 0)
-attTop.Parent = rootPart
+-- 3. АЭРОПОРТ И БАЗА МСТИТЕЛЕЙ
+local function buildAirportAndCompound(pos: Vector3)
+	local gy, _ = getGroundHeight(pos.X, pos.Z)
+	local model = Instance.new("Model")
+	model.Name = "AvengersAirport"
+	model.Parent = worldFolder
 
-local attBottom = Instance.new("Attachment")
-attBottom.Position = Vector3.new(0, -1.2, 0)
-attBottom.Parent = rootPart
-
-local dashTrail = Instance.new("Trail")
-dashTrail.Attachment0 = attTop
-dashTrail.Attachment1 = attBottom
-dashTrail.Lifetime = 0.22
-dashTrail.MinLength = 0.1
-dashTrail.Enabled = false
-dashTrail.Color = ColorSequence.new(Color3.fromRGB(160, 230, 255), Color3.fromRGB(255, 255, 255))
-dashTrail.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.25),
-	NumberSequenceKeypoint.new(1, 1),
-})
-dashTrail.Parent = rootPart
-
-local fxEmitter = Instance.new("ParticleEmitter")
-fxEmitter.Enabled = false
-fxEmitter.Lifetime = NumberRange.new(0.15, 0.32)
-fxEmitter.Rate = 28
-fxEmitter.Speed = NumberRange.new(2, 7)
-fxEmitter.SpreadAngle = Vector2.new(35, 35)
-fxEmitter.Size = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.45),
-	NumberSequenceKeypoint.new(1, 0),
-})
-fxEmitter.Transparency = NumberSequence.new({
-	NumberSequenceKeypoint.new(0, 0.2),
-	NumberSequenceKeypoint.new(1, 1),
-})
-fxEmitter.Color = ColorSequence.new(Color3.fromRGB(220, 245, 255))
-fxEmitter.Parent = attBottom
-
-table.insert(cleanupInstances, attTop)
-table.insert(cleanupInstances, attBottom)
-table.insert(cleanupInstances, dashTrail)
-table.insert(cleanupInstances, fxEmitter)
-
--- Автоматический UI выносливости (левый нижний угол)
-local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-local oldGui = playerGui:FindFirstChild("ParkourStaminaGui")
-if oldGui then oldGui:Destroy() end
-
-local screenGui = Instance.new("ScreenGui")
-screenGui.Name = "ParkourStaminaGui"
-screenGui.ResetOnSpawn = false
-screenGui.IgnoreGuiInset = true
-screenGui.Parent = playerGui
-
-local frame = Instance.new("Frame")
-frame.Name = "StaminaBar"
-frame.AnchorPoint = Vector2.new(0, 1)
-frame.Position = UDim2.new(0, 20, 1, -24)
-frame.Size = UDim2.new(0, 220, 0, 14)
-frame.BackgroundColor3 = Color3.fromRGB(20, 24, 30)
-frame.BackgroundTransparency = 0.25
-frame.BorderSizePixel = 0
-frame.Parent = screenGui
-
-local frameCorner = Instance.new("UICorner")
-frameCorner.CornerRadius = UDim.new(0, 6)
-frameCorner.Parent = frame
-
-local stroke = Instance.new("UIStroke")
-stroke.Color = Color3.fromRGB(255, 255, 255)
-stroke.Transparency = 0.8
-stroke.Thickness = 1
-stroke.Parent = frame
-
-local fill = Instance.new("Frame")
-fill.Name = "Fill"
-fill.Size = UDim2.new(1, 0, 1, 0)
-fill.BackgroundColor3 = Color3.fromRGB(80, 220, 160)
-fill.BorderSizePixel = 0
-fill.Parent = frame
-
-local fillCorner = Instance.new("UICorner")
-fillCorner.CornerRadius = UDim.new(0, 6)
-fillCorner.Parent = fill
-
-table.insert(cleanupInstances, screenGui)
-
-local function updateStaminaUI()
-	local ratio = math.clamp(stamina / CONFIG.MaxStamina, 0, 1)
-	fill.Size = UDim2.new(ratio, 0, 1, 0)
-	if ratio > 0.35 then
-		fill.BackgroundColor3 = Color3.fromRGB(80, 220, 160)
-	elseif ratio > 0.15 then
-		fill.BackgroundColor3 = Color3.fromRGB(245, 195, 65)
-	else
-		fill.BackgroundColor3 = Color3.fromRGB(235, 80, 80)
+	-- Насыпь под аэродром (чтобы ВПП была идеально ровной на любых холмах)
+	part("RunwayBase", Vector3.new(320, 40, 180), CFrame.new(pos.X, gy - 18, pos.Z), Color3.fromRGB(60, 65, 70), Enum.Material.Concrete, model)
+	-- Взлётно-посадочная полоса
+	part("Runway", Vector3.new(290, 1, 42), CFrame.new(pos.X, gy + 2.5, pos.Z + 45), Color3.fromRGB(25, 27, 30), Enum.Material.Asphalt, model)
+	-- Сигнальные огни ВПП
+	for i = -130, 130, 26 do
+		local l1 = part("RunwayLight", Vector3.new(2, 1.5, 2), CFrame.new(pos.X + i, gy + 3.2, pos.Z + 25), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, model)
+		local l2 = part("RunwayLight", Vector3.new(2, 1.5, 2), CFrame.new(pos.X + i, gy + 3.2, pos.Z + 65), Color3.fromRGB(255, 200, 60), Enum.Material.Neon, model)
+		l1:SetAttribute("NightLight", true)
+		l2:SetAttribute("NightLight", true)
 	end
+	-- Ангар для Квинджетов и штаб
+	part("Hangar", Vector3.new(90, 34, 65), CFrame.new(pos.X - 60, gy + 19, pos.Z - 35), Color3.fromRGB(160, 170, 180), Enum.Material.Metal, model)
+	part("AvengersHQ", Vector3.new(110, 45, 60), CFrame.new(pos.X + 70, gy + 24, pos.Z - 35), Color3.fromRGB(210, 215, 225), Enum.Material.Glass, model)
 end
 
-local function setFOV(targetFOV: number, duration: number)
-	local cam = workspace.CurrentCamera
-	if not cam then return end
-	if fovTween then
-		fovTween:Cancel()
-		fovTween = nil
-	end
-	fovTween = TweenService:Create(
-		cam,
-		TweenInfo.new(duration, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ FieldOfView = targetFOV }
-	)
-	fovTween:Play()
+-- 4. ДЕКОРАЦИИ: УЛИЧНЫЙ ФОНАРЬ И ДЕРЕВО
+local function buildDecorations(x: number, gy: number, z: number, parent: Instance)
+	-- Фонарный столб
+	part("Pole", Vector3.new(0.8, 14, 0.8), CFrame.new(x, gy + 7, z), Color3.fromRGB(45, 50, 58), Enum.Material.Metal, parent)
+	local bulb = part("LampBulb", Vector3.new(2.2, 1, 1.4), CFrame.new(x + 1, gy + 14, z), Color3.fromRGB(255, 225, 150), Enum.Material.Neon, parent)
+	bulb:SetAttribute("NightLight", true)
+
+	local light = Instance.new("PointLight")
+	light.Range = 28
+	light.Brightness = 1.8
+	light.Color = Color3.fromRGB(255, 220, 150)
+	light.Parent = bulb
+
+	-- Дерево рядом
+	part("Trunk", Vector3.new(1.8, 10, 1.8), CFrame.new(x + 6, gy + 5, z + 4), Color3.fromRGB(95, 65, 45), Enum.Material.Wood, parent)
+	part("Leaves", Vector3.new(11, 11, 11), CFrame.new(x + 6, gy + 13, z + 4), Color3.fromRGB(55, 115, 55), Enum.Material.Grass, parent)
 end
 
-local function spendStamina(cost: number): boolean
-	if stamina < cost then
-		return false
-	end
-	stamina -= cost
-	lastStaminaSpendTime = os.clock()
-	updateStaminaUI()
-	return true
-end
+-- 5. ГЕНЕРАЦИЯ ГОРОДА, ТАЙМС-СКВЕР И ПРИГОРОДА ПО РЕЛЬЕФУ
+buildStarkTower(0, 0)
+buildMalibuMansion(CONFIG.MalibuPos)
+buildAirportAndCompound(CONFIG.AirportPos)
 
-local function detectWall(): Vector3?
-	local look = rootPart.CFrame.LookVector
-	local right = rootPart.CFrame.RightVector
-	local directions = {
-		look,
-		(look + right).Unit,
-		(look - right).Unit,
-	}
+local lotSize = CONFIG.BlockSpacing - CONFIG.RoadWidth
 
-	for _, dir in ipairs(directions) do
-		local result = workspace:Raycast(rootPart.Position, dir * CONFIG.WallDetectDist, rayParams)
-		if result and result.Instance and result.Instance.CanCollide then
-			if math.abs(result.Normal.Y) < 0.35 then
-				return result.Normal
-			end
-		end
-	end
-	return nil
-end
+for gx = -CONFIG.SuburbRadius, CONFIG.SuburbRadius do
+	for gz = -CONFIG.SuburbRadius, CONFIG.SuburbRadius do
+		if gx == 0 and gz == 0 then continue end
 
--- Плавный разворот без рывков камеры (AlignOrientation с временным отключением AutoRotate)
-local function orientRootYaw(targetDir: Vector3, duration: number)
-	local flat = Vector3.new(targetDir.X, 0, targetDir.Z)
-	if flat.Magnitude < 1e-3 then return end
-	flat = flat.Unit
+		local cx = gx * CONFIG.BlockSpacing
+		local cz = gz * CONFIG.BlockSpacing
+		local gy, isWater = getGroundHeight(cx, cz)
 
-	local prevAutoRotate = humanoid.AutoRotate
-	humanoid.AutoRotate = false
+		-- Не строим дома посреди глубокого океана
+		if isWater then continue end
 
-	local align = Instance.new("AlignOrientation")
-	align.Mode = Enum.OrientationAlignmentMode.OneAttachment
-	align.Attachment0 = attTop
-	align.RigidityEnabled = false
-	align.Responsiveness = 45
-	align.MaxTorque = 1e6
-	align.CFrame = CFrame.lookAt(Vector3.zero, flat)
-	align.Parent = rootPart
+		local dist = math.max(math.abs(gx), math.abs(gz))
 
-	task.delay(duration, function()
-		if align.Parent then align:Destroy() end
-		if not isDestroyed and humanoid.Parent then
-			humanoid.AutoRotate = prevAutoRotate
-		end
-	end)
-end
+		if dist <= CONFIG.CityRadius then
+			-- ЦЕНТР НЬЮ-ЙОРКА (Небоскрёбы + глубокий фундамент под склоны гор)
+			local h = rng:NextNumber(90, 290)
+			local w = rng:NextNumber(lotSize * 0.6, lotSize * 0.85)
+			local d = rng:NextNumber(lotSize * 0.6, lotSize * 0.85)
+			local baseDepth = 50 -- Уходит в землю, чтобы не висеть в воздухе на склонах
 
-local function performDash()
-	if isDestroyed or not canDash or isDashing or humanoid.Health <= 0 then return end
-	if not spendStamina(CONFIG.DashStaminaCost) then return end
+			part("Skyscraper", Vector3.new(w, h + baseDepth, d), CFrame.new(cx, gy + (h - baseDepth) / 2, cz), Color3.fromRGB(32, 40, 54), Enum.Material.Glass, worldFolder)
 
-	canDash = false
-	isDashing = true
-	isWallSliding = false
-	stopTrack("WallSlide", 0.05)
-
-	local moveDir = humanoid.MoveDirection
-	if moveDir.Magnitude < 0.1 then
-		moveDir = rootPart.CFrame.LookVector
-	end
-	moveDir = Vector3.new(moveDir.X, 0, moveDir.Z)
-	if moveDir.Magnitude < 1e-3 then
-		moveDir = Vector3.new(0, 0, -1)
-	end
-	moveDir = moveDir.Unit
-
-	orientRootYaw(moveDir, CONFIG.DashDuration + 0.06)
-
-	local dashAttachment = Instance.new("Attachment")
-	dashAttachment.Parent = rootPart
-
-	local linearVel = Instance.new("LinearVelocity")
-	linearVel.Attachment0 = dashAttachment
-	linearVel.MaxForce = math.huge
-	linearVel.VectorVelocity = moveDir * CONFIG.DashSpeed
-	linearVel.Parent = rootPart
-
-	dashTrail.Enabled = true
-	fxEmitter.Enabled = true
-	playTrack("Dash", 0.05)
-	setFOV(CONFIG.DashFOV, 0.08)
-
-	task.delay(CONFIG.DashDuration, function()
-		if linearVel.Parent then linearVel:Destroy() end
-		if dashAttachment.Parent then dashAttachment:Destroy() end
-		dashTrail.Enabled = false
-		if not isWallSliding then
-			fxEmitter.Enabled = false
-		end
-		stopTrack("Dash", 0.12)
-		isDashing = false
-		lastDashEndTime = os.clock()
-		setFOV(defaultFOV, 0.25)
-	end)
-
-	task.delay(CONFIG.DashDuration + CONFIG.DashCooldown, function()
-		if not isDestroyed then
-			canDash = true
-		end
-	end)
-end
-
-local function tryWallJump(): boolean
-	local wallNormal = lastWallNormal
-	local canUseWall = isWallSliding or (os.clock() - lastWallSlideTime <= CONFIG.CoyoteTime)
-	if not canUseWall or not wallNormal then return false end
-	if os.clock() - lastWallJumpTime < CONFIG.WallJumpCooldown then return false end
-	if not spendStamina(CONFIG.WallJumpStaminaCost) then return false end
-
-	lastWallJumpTime = os.clock()
-	isWallSliding = false
-	lastWallNormal = nil
-	fxEmitter.Enabled = false
-	stopTrack("WallSlide", 0.05)
-	playTrack("WallJump", 0.05)
-
-	local pushDir = Vector3.new(wallNormal.X, 0, wallNormal.Z)
-	if pushDir.Magnitude > 1e-3 then
-		pushDir = pushDir.Unit
-		orientRootYaw(pushDir, 0.22)
-	end
-
-	rootPart.AssemblyLinearVelocity = (pushDir * CONFIG.WallJumpPush) + Vector3.new(0, CONFIG.WallJumpUp, 0)
-	humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-	return true
-end
-
-local function triggerJumpInput()
-	if isDestroyed or humanoid.Health <= 0 then return end
-	lastJumpRequestTime = os.clock()
-
-	if tryWallJump() then
-		lastJumpRequestTime = -math.huge
-		return
-	end
-
-	if os.clock() - lastGroundedTime <= CONFIG.CoyoteTime then
-		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
-end
-
-local function cleanup()
-	if isDestroyed then return end
-	isDestroyed = true
-
-	ContextActionService:UnbindAction(CONFIG.MobileDashAction)
-	for _, conn in ipairs(connections) do
-		conn:Disconnect()
-	end
-	table.clear(connections)
-
-	if fovTween then
-		fovTween:Cancel()
-		fovTween = nil
-	end
-	if workspace.CurrentCamera then
-		workspace.CurrentCamera.FieldOfView = defaultFOV
-	end
-
-	for _, inst in ipairs(cleanupInstances) do
-		if inst.Parent then
-			inst:Destroy()
-		end
-	end
-	table.clear(cleanupInstances)
-end
-
--- Ввод с клавиатуры и геймпада
-table.insert(connections, UserInputService.InputBegan:Connect(function(input, gameProcessed)
-	if gameProcessed or isDestroyed then return end
-
-	if input.KeyCode == CONFIG.DashKey or input.KeyCode == CONFIG.DashAltKey then
-		performDash()
-	elseif input.KeyCode == Enum.KeyCode.Space or input.KeyCode == Enum.KeyCode.ButtonA then
-		triggerJumpInput()
-	end
-end))
-
--- Мобильная кнопка рывка
-if UserInputService.TouchEnabled then
-	ContextActionService:BindAction(CONFIG.MobileDashAction, function(_, state)
-		if state == Enum.UserInputState.Begin then
-			performDash()
-		end
-	end, true)
-	ContextActionService:SetTitle(CONFIG.MobileDashAction, "DASH")
-	ContextActionService:SetPosition(CONFIG.MobileDashAction, UDim2.new(1, -155, 1, -120))
-end
-
--- Отслеживание касания земли для Coyote Time
-table.insert(connections, humanoid.StateChanged:Connect(function(_, newState)
-	if newState == Enum.HumanoidStateType.Landed or newState == Enum.HumanoidStateType.Running then
-		lastGroundedTime = os.clock()
-	end
-end))
-
--- Очистка при смерти персонажа
-table.insert(connections, humanoid.Died:Connect(cleanup))
-table.insert(connections, character.AncestryChanged:Connect(function(_, parent)
-	if not parent then
-		cleanup()
-	end
-end))
-
--- Основной цикл: регенерация, буфер прыжка, скольжение по стене
-table.insert(connections, RunService.Heartbeat:Connect(function(dt: number)
-	if isDestroyed or humanoid.Health <= 0 then return end
-
-	local now = os.clock()
-
-	-- Регенерация выносливости
-	if not isDashing and (now - lastStaminaSpendTime >= CONFIG.StaminaRegenDelay) and stamina < CONFIG.MaxStamina then
-		stamina = math.min(CONFIG.MaxStamina, stamina + CONFIG.StaminaRegenRate * dt)
-		updateStaminaUI()
-	end
-
-	local state = humanoid:GetState()
-	local isGrounded = (state == Enum.HumanoidStateType.Running or state == Enum.HumanoidStateType.Landed or humanoid.FloorMaterial ~= Enum.Material.Air)
-	if isGrounded then
-		lastGroundedTime = now
-	end
-
-	-- Буферизация прыжка при приземлении
-	if isGrounded and (now - lastJumpRequestTime <= CONFIG.JumpBufferTime) then
-		lastJumpRequestTime = -math.huge
-		humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-	end
-
-	local inAir = (state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping)
-	if inAir and not isDashing and (now - lastDashEndTime > 0.08) then
-		local wallNormal = detectWall()
-		local vel = rootPart.AssemblyLinearVelocity
-
-		if wallNormal and vel.Y < 0 then
-			isWallSliding = true
-			lastWallNormal = wallNormal
-			lastWallSlideTime = now
-
-			if vel.Y < CONFIG.WallSlideMaxFall then
-				rootPart.AssemblyLinearVelocity = Vector3.new(vel.X, CONFIG.WallSlideMaxFall, vel.Z)
+			-- Светящиеся окна-полосы
+			local winColor = if rng:NextNumber() > 0.5 then Color3.fromRGB(0, 210, 255) else Color3.fromRGB(255, 200, 90)
+			for by = 35, h - 15, 45 do
+				local band = part("Windows", Vector3.new(w + 0.6, 3.5, d + 0.6), CFrame.new(cx, gy + by, cz), winColor, Enum.Material.Neon, worldFolder)
+				band:SetAttribute("NightLight", true)
 			end
 
-			fxEmitter.Enabled = true
-			playTrack("WallSlide", 0.08)
+			-- Рекламные щиты Таймс-сквер в ближайших к центру кварталах
+			if dist == 1 then
+				local ad = part("TimesSquareAd", Vector3.new(w * 0.7, 22, 1.5), CFrame.new(cx, gy + 32, cz + d / 2 + 1), Color3.fromRGB(255, 70, 140), Enum.Material.Neon, worldFolder)
+				ad:SetAttribute("NightLight", true)
+			end
+
+			-- Фонарь и дерево у угла квартала
+			buildDecorations(cx + lotSize * 0.52, gy, cz + lotSize * 0.52, worldFolder)
 		else
-			if isWallSliding then
-				stopTrack("WallSlide", 0.1)
+			-- ПРИГОРОД (Уютные двухэтажные коттеджи с двориками)
+			for i = -1, 1, 2 do
+				local hx = cx + i * 28
+				local hz = cz + rng:NextNumber(-20, 20)
+				local hgy, hWater = getGroundHeight(hx, hz)
+				if not hWater then
+					part("SuburbHouse", Vector3.new(26, 28, 22), CFrame.new(hx, hgy + 4, hz), Color3.fromRGB(215, 205, 190), Enum.Material.SmoothPlastic, worldFolder)
+					part("HouseRoof", Vector3.new(28, 5, 24), CFrame.new(hx, hgy + 20, hz), Color3.fromRGB(95, 55, 45), Enum.Material.Slate, worldFolder)
+				end
 			end
-			isWallSliding = false
-			fxEmitter.Enabled = false
+			buildDecorations(cx, gy, cz + 35, worldFolder)
 		end
-	else
-		if isWallSliding then
-			stopTrack("WallSlide", 0.1)
-		end
-		isWallSliding = false
-		fxEmitter.Enabled = false
 	end
-end))
-
-updateStaminaUI()
+end
