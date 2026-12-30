@@ -1,25 +1,14 @@
-Audit and completely REWRITE the broken/laggy parts of my current project so everything runs smoothly at 60 FPS and looks polished:
+Work strictly ONE STEP AT A TIME and DO NOT move to the next step until you finish and verify the current one:
 
-1. FIX & REWRITE `ParkourController` (Highest Priority):
-- Replace any laggy or jittery physics in `ParkourController` with a single, clean, ultra-responsive `RunService.Heartbeat` loop (R15 & R6 compatible).
-- Make sure EVERY parkour move works reliably and feels crisp:
-  - **Dash (`Q` / `LeftShift` / Mobile Button):** Crisp horizontal burst with `LinearVelocity`, cyan `Trail`, whoosh sound, and cooldown.
-  - **Wall-Run (Horizontal):** Smooth horizontal run along walls (`Raycast` left/right) with subtle camera tilt, low gravity, and strong `Space` leap-off.
-  - **Wall-Slide & Wall-Jump:** Smooth wall sliding with dust particles and clean perpendicular + upward push on `Space` without camera snapping.
-  - **Auto-Vault & Mantle:** Reliable waist/chest raycast detection that smoothly boosts the player over low walls and onto ledges.
-  - **Ground Slide & Slide-Jump (`C` / `Ctrl` / Mobile Button):** Smooth low-profile slide (faster down slopes) that launches into a long **Slide-Jump** when pressing `Space`.
-  - **Grapple Hook (`E` / Right-Click):** Reliable energy `Beam` grapple to nearby ledges/rings that pulls the player smoothly without getting stuck.
-  - **Double Jump, Landing Roll (`C` before landing), & Coyote Time (`0.15s`).**
-- Shrink and polish the bottom-left HUD so it is compact, sleek, and never blocks the screen.
+STEP 1 (DO THIS FIRST NOW — Physics & 60 FPS):
+Completely rewrite `ParkourController` into a single, ultra-smooth, bug-free `RunService.Heartbeat` loop (R15 & R6 compatible) and remove any redundant loops causing lag. Make sure EVERY mechanic feels crisp and responsive:
+- Directional Dash (`Q` / `LeftShift` / Mobile Button) with cyan trail & cooldown.
+- Horizontal Wall-Run (smooth camera tilt, low gravity, strong `Space` leap-off).
+- Wall-Slide & Wall-Jump (clean push off the wall normal without camera snapping).
+- Auto-Vault & Mantle (smoothly boost over waist/chest-high obstacles).
+- Ground Slide & Slide-Jump (`C` / `Ctrl`) + Landing Roll from high falls.
+- Energy Grapple Hook (`E` / Right-Click) that pulls cleanly toward ledges/rings.
+- Double Jump & `0.15s` Coyote Time.
+- Compact, sleek bottom-left HUD (Stamina, Speedometer, Combo, Level/XP).
 
-2. FIX FPS & LAG ACROSS ALL SCRIPTS:
-- Merge redundant `Heartbeat` / `RenderStepped` loops across all server and client scripts, replace fast polling with events (`Touched`, `AttributeChanged`), and set `CastShadow = false` and `CanCollide = false` on all non-solid decorative parts.
-
-3. UPGRADE VISUALS OF LOBBY & GENERATED COURSES:
-- Replace plain flat blocks in `Lobby` and `LevelGenerator` with stylish architectural details (glass railings, metallic trims, neon accents, proper spawn pads, clear directional arrows, and balanced obstacle spacing so every jump/wall-run is 100% passable).
-- Set clean, vibrant sunset/cyberpunk `Lighting` (`Atmosphere`, `SunRaysEffect`, subtle `BloomEffect`).
-
-4. VERIFY ALL INTERACTIONS & ADMIN PANEL:
-- Ensure the `Race Portal`, `Shop`, `Quests`, `DataStore` stats (`Level`, `Coins`, `Wins`), and `Admin Panel` (`F2` / `[ADMIN]`) work without any `Output` errors.
-
-Start immediately by rewriting `ParkourController` and optimizing the loops, then upgrade the Lobby and Course visuals.
+Once Step 1 is completely rewritten and syntax-checked, STOP and ask me to test it before moving to Step 2 (Lobby Visuals & Lighting) and Step 3 (Course Generator, Portals, Shops & Admin Panel).
