@@ -1,79 +1,25 @@
-/plan Act as a Senior Roblox Game Architect and Luau Developer. Build a flagship, ultra-polished, lag-free 3D Multiplayer Parkour & Speedrun game inspired by the core movement physics of my custom C++ engine (MPE / ASTREA), with NO combat and NO story.
+Audit and completely REWRITE the broken/laggy parts of my current project so everything runs smoothly at 60 FPS and looks polished:
 
-CRITICAL PERFORMANCE & SECURITY RULES:
-- Optimize for low-end PCs and mobile devices: use clean modular scripts (`--!strict`), set `CanCollide = false` and `CastShadow = false` on non-solid decorative parts, and keep generated part counts optimized for high FPS.
-- All Currency (Coins), Experience/Levels (XP), Upgrades, Promo Codes, Quests, Shop purchases, DataStore saves, and Admin Panel commands MUST be validated strictly on the Server (`ServerScriptService`) so exploiters cannot cheat.
-- Compatible with R15/R6 avatars and mobile touch controls.
+1. FIX & REWRITE `ParkourController` (Highest Priority):
+- Replace any laggy or jittery physics in `ParkourController` with a single, clean, ultra-responsive `RunService.Heartbeat` loop (R15 & R6 compatible).
+- Make sure EVERY parkour move works reliably and feels crisp:
+  - **Dash (`Q` / `LeftShift` / Mobile Button):** Crisp horizontal burst with `LinearVelocity`, cyan `Trail`, whoosh sound, and cooldown.
+  - **Wall-Run (Horizontal):** Smooth horizontal run along walls (`Raycast` left/right) with subtle camera tilt, low gravity, and strong `Space` leap-off.
+  - **Wall-Slide & Wall-Jump:** Smooth wall sliding with dust particles and clean perpendicular + upward push on `Space` without camera snapping.
+  - **Auto-Vault & Mantle:** Reliable waist/chest raycast detection that smoothly boosts the player over low walls and onto ledges.
+  - **Ground Slide & Slide-Jump (`C` / `Ctrl` / Mobile Button):** Smooth low-profile slide (faster down slopes) that launches into a long **Slide-Jump** when pressing `Space`.
+  - **Grapple Hook (`E` / Right-Click):** Reliable energy `Beam` grapple to nearby ledges/rings that pulls the player smoothly without getting stuck.
+  - **Double Jump, Landing Roll (`C` before landing), & Coyote Time (`0.15s`).**
+- Shrink and polish the bottom-left HUD so it is compact, sleek, and never blocks the screen.
 
-BUILD THESE 10 COMPLETE SYSTEMS IN ORDER:
+2. FIX FPS & LAG ACROSS ALL SCRIPTS:
+- Merge redundant `Heartbeat` / `RenderStepped` loops across all server and client scripts, replace fast polling with events (`Touched`, `AttributeChanged`), and set `CastShadow = false` and `CanCollide = false` on all non-solid decorative parts.
 
-1. PROGRESSION (LEVELS & XP), ECONOMY, UPGRADES & DATASTORE (`ServerScriptService/DataManager`):
-- Create `leaderstats` for every player with `Level`, `Coins`, and `Wins`, plus tracked values for `XP`, `MaxXP` (`100 * Level`), `BestTime`, `OwnedItems`, `EquippedItems`, `Upgrades` (`MaxStaminaLvl`, `RegenLvl`, `GrappleRangeLvl`, `CoinMagnetLvl`), and `RedeemedCodes`.
-- Save and load all progress via `DataStoreService` (with safe `pcall` fallbacks for Studio testing).
-- Award **XP & Coins** for finishing races, beating personal records, collecting floating **Golden Coins & Blue XP Orbs** on tracks, holding the King of the Hill pad, finding hidden Lobby Secrets, and completing Daily Quests.
-- **Level-Up Rewards:** Celebratory particle/sound burst, "LEVEL UP!" banner, bonus Coins (`Level * 50`), and level-gated titles/trails.
+3. UPGRADE VISUALS OF LOBBY & GENERATED COURSES:
+- Replace plain flat blocks in `Lobby` and `LevelGenerator` with stylish architectural details (glass railings, metallic trims, neon accents, proper spawn pads, clear directional arrows, and balanced obstacle spacing so every jump/wall-run is 100% passable).
+- Set clean, vibrant sunset/cyberpunk `Lighting` (`Atmosphere`, `SunRaysEffect`, subtle `BloomEffect`).
 
-2. ULTRA-DEEP 3D PARKOUR CONTROLLER (`StarterCharacterScripts/ParkourController`):
-Build a fluid, momentum-based 3D parkour system with dynamic camera roll/FOV scaling, trails, particles, and built-in R15/R6 animations:
-- **Momentum & Flow State:** Chaining moves (vault -> slide-jump -> wall-run -> rail grind) builds a "Flow Combo" multiplier (`1x` to `10x`) that boosts top speed and upgrades trail visuals.
-- **Directional Dash (`Q` / `LeftShift` / Mobile Button):** High-speed burst with equipped `Dash Trail`, particles, and cooldown.
-- **Wall Running (Horizontal) & Wall Tic-Tac:** Run along vertical walls (`Raycast` left/right) with smooth camera tilt and leap-off boost, plus rapid zig-zag hops between narrow parallel walls.
-- **Wall Sliding & Wall Jumping:** Slide down walls with friction sparks and push off perpendicularly + upward on `Space`.
-- **Ledge Vaulting, Mantle & Cat-Leap:** Auto-detect waist-high obstacles (`Vault`), chest-high ledges (`Mantle`), and auto-grab ledges near jumps (`Ledge Grab`).
-- **Slide, Slope Boost & Slide-Jump (`C` / `Ctrl`):** Low ground slide that accelerates down slopes, passes under low laser gates, and triggers a high-momentum **Long Slide-Jump** if `Space` is pressed while sliding.
-- **Landing Roll (`C` / `Ctrl` right before landing from high falls):** Cancels fall stun and converts downward fall momentum into forward speed.
-- **Rail Grinding, Ziplines & Monkey Bars:** Automatically snap onto glowing rails/pipes (`Grind`), overhead cables (`Zipline`), and horizontal swing bars (`Monkey Bars`) with sparks and speed boosts.
-- **Energy Grapple Hook (`E` / Right-Click / Mobile Button):** Shoot an energy tether (`Beam`) at grapple anchor rings or high ledges to swing/pull forward using Stamina.
-- **Double Jump, Coyote Time & Jump Buffering:** Responsive `0.15s` jump forgiveness + equipped Double-Jump ring burst.
-- **Glassmorphism Sci-Fi HUD (`StarterGui`):** Bottom-left HUD showing Level & XP progress bar, Stamina bar, Speedometer (studs/s), Flow Combo badge, active move badge, Coin counter, and mobile touch buttons.
+4. VERIFY ALL INTERACTIONS & ADMIN PANEL:
+- Ensure the `Race Portal`, `Shop`, `Quests`, `DataStore` stats (`Level`, `Coins`, `Wins`), and `Admin Panel` (`F2` / `[ADMIN]`) work without any `Output` errors.
 
-3. STUNNING ARCHITECTURAL LOBBY HUB, SHOPS & SECRETS (`Workspace/Lobby`):
-Build a breathtaking, highly detailed futuristic sky-sanctuary / cyber-rooftop hub floating above the clouds (`Y = 500`, separate from the track zone) with marble/metal architecture, glass bridges, neon accents, trees, glowing waterfalls, and lounge areas:
-- **Grand Central Atrium & Sky-Bridge:** Holographic core in the center, viewing balconies overlooking the course arena below, and 5 hidden **Secret Hologram Orbs** tucked on high rooftops/ledges in the lobby (finding all 5 unlocks an exclusive `Secret Seeker` trail + 500 Coins).
-- **Parkour Dojo & Speed-Challenge Playground:** Multi-level warm-up area with wall-run corridors, ziplines, grind rails, grapple targets, monkey bars, bounce pads, speed pads, and a mini "Floor is Lava" obstacle course with a live timer.
-- **King of the Hill Sky-Podium:** Elevated glowing platform that crowns the player who holds it longest and awards passive `+5 Coins` and `+10 XP` every 10 seconds.
-- **Interactive Coin, Upgrade & Cosmetic Shops (`StarterGui/ShopGui`):**
-  - **Suit Upgrades (Max Level 5 each):** `Stamina Capacity`, `Energy Regen`, `Grapple Range`, `Coin Magnet Radius`.
-  - **Dash Trails:** `Cyber Cyan` (Free), `Solar Gold` (150 Coins), `Neon Crimson` (300 Coins), `Phantom Void` (600 Coins), `Rainbow Overdrive` (1200 Coins), `Galaxy Starlight` (Requires Level 10).
-  - **Double-Jump & Footstep Auras:** `Shockwave Ring`, `Flame Burst`, `Lightning Pulse`, `Neon Footsteps`.
-  - **Floating Companion Drones:** Mini glowing spheres following over the player's shoulder giving small perks (`+10% Coin Gain`, `+10% XP Gain`, or `+8% Stamina Regen`).
-  - **Lobby Fun Gadgets (usable ONLY in Lobby):** `Gravity Coil` (250 Coins), `Super Speed Coil` (350 Coins), `Portable Bounce Pad` (500 Coins), `Firework Launcher` (400 Coins).
-  - **Overhead Titles (shows `[Lvl X] Title`):** `Rookie`, `Wall-Runner`, `Speed Demon`, `Sky Walker (Lvl 5)`, `ASTREA Legend (Lvl 15)`.
-- **Lucky Spin Wheel, Free 5-Min Reward Chest & Promo Code Booth:** Includes working promo codes (`ASTREA2026` = 500 Coins, `PARKOUR` = 250 Coins, `SPEED` = 300 XP).
-- **Global & Server Leaderboards:** Sleek glowing SurfaceGuis displaying Top Levels, Top Coins, Top Wins, and Fastest Race Times.
-- **6-Player Matchmaking Portal:** Stepping onto the Match Gate opens a Lobby Config UI where the party leader chooses:
-  - **Theme:** `Cyber City Rooftops`, `Sky High-Rises`, `Industrial Canyon`, `Neon Void`, `Zero-G Space Station`, or `Random Mix`.
-  - **Mode:** `Race to Finish`, `Time Trial (with Personal Best Ghost Replay)`, `Rising Lava Tower`, or `Tag / Infection`.
-  - **Length:** `Short (10 stages)`, `Medium (18 stages)`, `Long (28 stages)`.
-
-4. PROCEDURAL 3D PARKOUR LEVEL GENERATOR (`ServerScriptService/LevelGenerator`):
-- Clear `Workspace/ActiveCourse` and generate a brand-new, 100% passable 3D parkour course tailored to Theme, Mode, and Length, scattering collectible spinning **Golden Coins** and **Blue XP Orbs** along risky shortcuts.
-- Include rooftop gaps, parallel wall-run skyscrapers, grind rails, ziplines, monkey bars, low slide gates, vault barriers, grapple rings, moving platforms (`TweenService`), crumbling platforms, speed pads, and bounce pads.
-- Include glowing **Checkpoints**, instant **Checkpoint Reset (`R` key / UI button)**, and fall-zone auto-respawn.
-
-5. PERSONAL BEST GHOST REPLAY & SPECTATE SYSTEM (`StarterPlayerScripts/GhostAndSpectate`):
-- Record player positions during `Time Trial` runs and spawn a translucent holographic **Ghost Runner** replaying their personal best run alongside them on future attempts.
-- Add a clean **Spectate UI** (`< Prev Player | Next Player >`) when waiting in the lobby or after finishing a race early.
-
-6. DAILY QUESTS & ACHIEVEMENTS (`ServerScriptService/QuestManager` & `StarterGui/QuestGui`):
-- Assign 3 random daily/session quests to each player (e.g., *"Perform 25 Wall Jumps"*, *"Finish 2 Races"*, *"Reach an 8x Flow Combo"*, *"Collect 30 Coins"*) with progress bars and a **"Claim Reward"** button.
-
-7. MULTIPLAYER RACE & REWARDS MANAGER (`ServerScriptService/MatchManager`):
-- Manage 1 to 6 players per match: 3-2-1-GO freeze countdown, top-center HUD (Timer, Checkpoint progress, Live Rank `1st/6`), podium Results Screen with Coin/XP/Win payouts, and instant "Return to Lobby" or "Next Map" options.
-
-8. PLAYER SETTINGS, GIFT COINS & EMOTES MENU (`StarterGui/SettingsGui`):
-- Clean top-right buttons for **Settings** (Music/SFX volume, **Low-GFX Mode** to hide extra particles for max FPS on weak devices, FOV Slider), **Lobby Parkour Emotes**, and **Gift Coins** to another player in the server.
-
-9. SECURE SERVER-VALIDATED ADMIN PANEL (`ServerScriptService/AdminSystem` & `StarterGui/AdminPanel`):
-- Automatically grant Admin access to `game.CreatorId` and any UserId in an `ADMIN_IDS` table.
-- Show a sleek `[ADMIN]` toggle button (and `F2` hotkey) ONLY to verified admins.
-- Include server-validated controls:
-  - **Economy & Levels:** Give Coins (`+500`, `+5000`), Add Levels (`+1`, `+5`), Unlock All Shop Items for Self.
-  - **Match Controls:** Force Start Match, Regenerate New Map immediately, Teleport All to Lobby, Teleport All to Finish, Toggle Low Gravity / Super Speed server event.
-  - **Player Controls:** Teleport to Player, Bring Player to Me, Toggle Admin Fly (`Noclip`), Infinite Stamina, Freeze/Unfreeze Player, Kick Player.
-  - **Server Announcement:** Broadcast a styled banner message across every player's screen.
-
-10. SOUND & LIGHTING POLISH:
-- Add clean sound effects (`SoundService`) for Level Up, Coin/XP pickup, Shop purchase, Dash, Grapple, Rail Grind, Wall Jump, Landing Roll, Checkpoint, Countdown, and Victory, plus atmospheric `Lighting` (`Atmosphere` + subtle `BloomEffect`).
-
-Start by outlining the plan and building the systems step by step.
+Start immediately by rewriting `ParkourController` and optimizing the loops, then upgrade the Lobby and Course visuals.
