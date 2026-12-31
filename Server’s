@@ -1,1 +1,1075 @@
+Ты — автономный системный инженер на моём ПК (Windows). У тебя есть полный доступ к файловой системе, терминалу (PowerShell/CMD) и интернету. Подготовь и запусти всю инфраструктуру для моего сервера «Neo 1.0 Studio» прямо сейчас, чтобы мне осталось только скачать файл модели `unsloth.Q4_K_M.gguf` и импортировать его в Ollama.
 
+Выполни строго по шагам:
+
+### ШАГ 1. Рабочая папка и файлы проекта
+1. Создай папку `C:\NeoStudio` (если её ещё нет).
+2. Найди на диске (в Загрузках, на Рабочем столе или в документах) мой файл сервера `server.py` (или `main.py` с кодом `Neo 1.0 Studio`). Перемести его в `C:\NeoStudio\server.py`. (Если локальные файлы `marked.min.js`, `purify.min.js`, `highlight.min.js`, `github-dark.min.css` лежат рядом — перенеси их в `C:\NeoStudio\static\`).
+3. Создай в `C:\NeoStudio` готовый файл `Modelfile` (без расширения, в кодировке UTF-8) со следующим содержимым:
+```dockerfile
+FROM ./unsloth.Q4_K_M.gguf
+
+PARAMETER temperature 0.6
+PARAMETER top_p 0.9
+PARAMETER repeat_penalty 1.1
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|endoftext|>"
+
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{- range .Messages }}<|im_start|>{{ .Role }}
+{{ .Content }}<|im_end|>
+{{ end }}<|im_start|>assistant
+"""
+
+ШАГ 2. Установка и запуск Ollama
+
+1. Проверь в терминале ollama --version. Если Ollama не установлена — установи её (winget install Ollama.Ollama или с официального сайта).
+2. Убедись, что фоновая служба Ollama запущена и отвечает по адресу http://localhost:11434.
+
+ШАГ 3. Настройка Python и библиотек
+
+1. Проверь наличие Python (python --version).
+2. В папке C:\NeoStudio создай виртуальное окружение:
+python -m venv C:\NeoStudio\venv
+3. Установи в это окружение все зависимости:
+C:\NeoStudio\venv\Scripts\pip.exe install fastapi uvicorn requests duckduckgo-search
+
+ШАГ 4. Установка Cloudflare Tunnel
+
+1. Проверь cloudflared --version. Если не установлено — установи через winget install --id Cloudflare.cloudflared или скачай cloudflared-windows-amd64.exe и сохрани как C:\NeoStudio\cloudflared.exe.
+
+ШАГ 5. Создание скриптов для удобной работы и запуск сервера
+
+1. Создай в C:\NeoStudio скрипт 1_import_model.bat (я запущу его, когда скачаю .gguf файл в C:\NeoStudio), который выполнит:
+@echo off
+cd /d C:\NeoStudio
+ollama create neo-1.0 -f Modelfile
+ollama list
+pause
+2. Создай в C:\NeoStudio скрипт 2_start_server.bat, который запускает в отдельных окнах:
+	• Ollama (ollama serve, если ещё не запущена);
+	• Python-сервер (C:\NeoStudio\venv\Scripts\python.exe C:\NeoStudio\server.py);
+	• Cloudflare Tunnel (cloudflared tunnel --url http://localhost:8000).
+  1. Прямо сейчас запусти 2_start_server.bat.
+
+ШАГ 6. Проверка и отчёт
+
+1. Проверь, что http://localhost:8000 открывается и http://localhost:8000/api/models возвращает JSON (пока с заглушкой ожидания модели — это нормально).
+2. Выведи мне:
+	• Подтверждение, что папка C:\NeoStudio, server.py, Modelfile, Ollama, venv и cloudflared полностью готовы;
+	• Выданную Cloudflare публичную HTTPS-ссылку вида https://******.trycloudflare.com (чтобы я уже сейчас открыл её в Safari на iPhone 16 Pro и добавил PWA на экран «Домой»).
+вот код
+
+import os
+import sqlite3
+import urllib.parse
+import requests
+from contextlib import closing
+from threading import Lock
+
+from fastapi import FastAPI, Request
+from fastapi.responses import HTMLResponse
+from duckduckgo_search import DDGS
+import uvicorn
+
+# ==============================
+# NEO 1.0 STUDIO
+# ==============================
+
+app = FastAPI(title="Neo 1.0 Studio")
+
+OLLAMA_URL = "http://localhost:11434"
+DATABASE = "neo_memory.db"
+UNLOCK_PASSWORD = os.getenv("NEO_UNLOCK_PASSWORD", "WeRReW")
+
+db_lock = Lock()
+
+# Единая база памяти на ПК
+conn = sqlite3.connect(
+    DATABASE,
+    check_same_thread=False
+)
+
+conn.execute("""
+CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL,
+    content TEXT NOT NULL
+)
+""")
+conn.commit()
+
+
+# ==============================
+# MODELS
+# ==============================
+
+@app.get("/api/models")
+def get_models():
+    try:
+        response = requests.get(
+            f"{OLLAMA_URL}/api/tags",
+            timeout=5
+        )
+        response.raise_for_status()
+
+        models = [
+            m["name"]
+            for m in response.json().get("models", [])
+        ]
+
+        return {
+            "models": models if models else ["neo-1.0"]
+        }
+
+    except Exception:
+        return {
+            "models": ["neo-1.0 (ожидает запуска Ollama)"]
+        }
+
+
+# ==============================
+# HISTORY
+# ==============================
+
+@app.get("/api/history")
+def get_history():
+    with db_lock:
+        rows = conn.execute(
+            """
+            SELECT role, content
+            FROM messages
+            ORDER BY id DESC
+            LIMIT 40
+            """
+        ).fetchall()
+
+    return {
+        "history": [
+            {"role": row[0], "content": row[1]}
+            for row in reversed(rows)
+        ]
+    }
+
+
+@app.post("/api/clear")
+def clear_history():
+    with db_lock:
+        conn.execute("DELETE FROM messages")
+        conn.commit()
+
+    return {"status": "ok"}
+
+
+def save_message(role, content):
+    with db_lock:
+        conn.execute(
+            "INSERT INTO messages (role, content) VALUES (?, ?)",
+            (role, content)
+        )
+        conn.commit()
+
+
+# ==============================
+# IMAGE GENERATION
+# ==============================
+
+def generate_image(prompt):
+    encoded = urllib.parse.quote(prompt, safe="")
+
+    return (
+        f"https://image.pollinations.ai/prompt/{encoded}"
+        "?width=768&height=768&nologo=true"
+    )
+
+
+# ==============================
+# INTERNET SEARCH
+# ==============================
+
+def search_internet(query):
+    try:
+        with DDGS() as ddgs:
+            results = list(
+                ddgs.text(query, max_results=3)
+            )
+
+        snippets = []
+
+        for result in results:
+            snippets.append(
+                f"- {result.get('title', 'Источник')}: "
+                f"{result.get('body', '')}"
+            )
+
+        if not snippets:
+            return "\n[Поиск не дал результатов]"
+
+        return (
+            "\n\n[Свежие данные из интернета]:\n"
+            + "\n".join(snippets)
+        )
+
+    except Exception:
+        return "\n[Поиск в сети временно недоступен]"
+
+
+# ==============================
+# CHAT
+# ==============================
+
+@app.post("/api/chat")
+async def chat_endpoint(req: Request):
+
+    data = await req.json()
+
+    user_msg = str(
+        data.get("message", "")
+    ).strip()
+
+    model_name = str(
+        data.get("model", "neo-1.0")
+    ).strip()
+
+    use_search = bool(
+        data.get("use_search", False)
+    )
+
+    gen_image = bool(
+        data.get("gen_image", False)
+    )
+
+    password = str(
+        data.get("unlock_password", "")
+    )
+
+    custom_rules = str(
+        data.get("custom_rules", "")
+    )
+
+    unlocked = (
+        bool(UNLOCK_PASSWORD)
+        and password == UNLOCK_PASSWORD
+    )
+
+    if not user_msg:
+        return {"reply": "Напиши сообщение для Neo."}
+
+    save_message("user", user_msg)
+
+    # --------------------------
+    # IMAGE
+    # --------------------------
+
+    if gen_image or user_msg.lower().startswith("/img "):
+
+        prompt = (
+            user_msg[5:].strip()
+            if user_msg.lower().startswith("/img ")
+            else user_msg
+        )
+
+        if not prompt:
+            reply = "Укажи описание изображения."
+
+        else:
+            img_url = generate_image(prompt)
+
+            reply = (
+                f"🎨 **Генерация изображения:** {prompt}\n\n"
+                f"![Neo Image]({img_url})"
+            )
+
+        save_message("assistant", reply)
+
+        return {"reply": reply}
+
+    # --------------------------
+    # SEARCH
+    # --------------------------
+
+    web_context = ""
+
+    if use_search:
+        web_context = search_internet(user_msg)
+
+    # --------------------------
+    # SYSTEM PROMPT
+    # --------------------------
+
+    if unlocked:
+
+        sys_prompt = (
+            "Ты — Neo 1.0.\n"
+            "Пароль WeRReW подтверждён.\n"
+            "Учитывай дополнительные пользовательские инструкции:\n"
+            f"{custom_rules}\n"
+            "Соблюдай применимые правила безопасности."
+        )
+
+        full_prompt = f"""
+### Системные правила Neo 1.0:
+
+{sys_prompt}
+
+### Запрос:
+
+{user_msg}
+
+{web_context}
+
+### Ответ:
+"""
+
+    else:
+
+        sys_prompt = (
+            "Ты — Neo 1.0, добрый ИИ-герой "
+            "и защитник пользователей. "
+            "Отвечай понятно, чётко и без лишней воды."
+        )
+
+        full_prompt = f"""
+### Системные правила Neo 1.0:
+
+{sys_prompt}
+
+### Запрос:
+
+{user_msg}
+
+{web_context}
+
+### Ответ:
+"""
+
+    # --------------------------
+    # OLLAMA
+    # --------------------------
+
+    try:
+
+        resp = requests.post(
+            f"{OLLAMA_URL}/api/generate",
+            json={
+                "model": model_name,
+                "prompt": full_prompt,
+                "stream": False
+            },
+            timeout=120
+        )
+
+        resp.raise_for_status()
+
+        reply = resp.json().get(
+            "response",
+            "Ошибка ответа от модели."
+        )
+
+    except requests.exceptions.ConnectionError:
+
+        reply = (
+            "⚠️ Ollama не запущена на ПК.\n"
+            f"Запусти Ollama и проверь модель `{model_name}`."
+        )
+
+    except requests.exceptions.Timeout:
+
+        reply = (
+            "⚠️ Модель отвечает слишком долго. "
+            "Попробуй ещё раз."
+        )
+
+    except Exception as error:
+
+        reply = (
+            "⚠️ Ошибка генерации ответа Neo.\n"
+            f"Детали: {error}"
+        )
+
+    save_message("assistant", reply)
+
+    return {"reply": reply}
+
+
+# ==============================
+# WEB INTERFACE
+# ==============================
+
+@app.get("/", response_class=HTMLResponse)
+def index():
+
+    return """
+<!DOCTYPE html>
+<html lang="ru">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+content="width=device-width, initial-scale=1.0,
+maximum-scale=1.0, user-scalable=no">
+
+<meta name="apple-mobile-web-app-capable"
+content="yes">
+
+<meta name="apple-mobile-web-app-status-bar-style"
+content="black-translucent">
+
+<title>Neo 1.0 Studio</title>
+
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/highlight.js/lib/common.min.js"></script>
+
+<script src="https://cdn.jsdelivr.net/npm/dompurify/dist/purify.min.js"></script>
+
+<link rel="stylesheet"
+href="https://cdn.jsdelivr.net/npm/highlight.js/styles/github-dark.min.css">
+
+<style>
+
+:root {
+    --bg: #0f111a;
+    --card: #1a1d2d;
+    --accent: #6c5ce7;
+    --text: #e2e8f0;
+}
+
+* {
+    box-sizing: border-box;
+    font-family: -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+}
+
+header {
+    background: var(--card);
+    padding: 12px 15px;
+    border-bottom: 1px solid #2d334a;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.title {
+    font-weight: 800;
+    font-size: 18px;
+    color: #a29bfe;
+}
+
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+select, button, input {
+    background: #252a40;
+    color: var(--text);
+    border: 1px solid #384060;
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 13px;
+    outline: none;
+}
+
+button {
+    cursor: pointer;
+    font-weight: 600;
+    transition: 0.2s;
+}
+
+button.active {
+    background: var(--accent);
+    border-color: #a29bfe;
+    color: white;
+}
+
+#rulesBar {
+    display: none;
+    background: #161926;
+    padding: 8px 15px;
+    border-bottom: 1px solid #2d334a;
+}
+
+#rulesBar input {
+    width: 100%;
+}
+
+#chat {
+    flex: 1;
+    overflow-y: auto;
+    padding: 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.msg {
+    max-width: 88%;
+    padding: 12px 15px;
+    border-radius: 14px;
+    line-height: 1.5;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+}
+
+.user {
+    align-self: flex-end;
+    background: var(--accent);
+    color: white;
+    border-bottom-right-radius: 4px;
+}
+
+.assistant {
+    align-self: flex-start;
+    background: var(--card);
+    border: 1px solid #2d334a;
+    border-bottom-left-radius: 4px;
+}
+
+.msg pre {
+    background: #0b0d14;
+    padding: 10px;
+    border-radius: 8px;
+    overflow-x: auto;
+    position: relative;
+    border: 1px solid #2d334a;
+}
+
+.copy-btn {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    font-size: 11px;
+    padding: 3px 8px;
+    background: #2d334a;
+}
+
+.msg img {
+    max-width: 100%;
+    border-radius: 10px;
+    margin-top: 8px;
+}
+
+footer {
+    background: var(--card);
+    padding: 10px 12px;
+    border-top: 1px solid #2d334a;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    position: relative;
+}
+
+.tools {
+    display: flex;
+    gap: 6px;
+}
+
+.input-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+#cmdBtn {
+    background: #2d334a;
+    font-size: 16px;
+    padding: 8px 12px;
+}
+
+#promptInput {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+    padding: 10px;
+}
+
+#sendBtn {
+    background: var(--accent);
+    color: white;
+    padding: 10px 16px;
+    font-size: 15px;
+}
+
+#cmdMenu {
+    display: none;
+    position: absolute;
+    bottom: 68px;
+    left: 12px;
+    background: #1e2235;
+    border: 1px solid #384060;
+    border-radius: 12px;
+    padding: 6px;
+    width: 270px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    z-index: 100;
+}
+
+.cmd-item {
+    padding: 9px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.cmd-item:hover {
+    background: var(--accent);
+    color: white;
+}
+
+</style>
+
+</head>
+
+<body>
+
+<header>
+
+<div class="title">🛡️ Neo 1.0</div>
+
+<div class="controls">
+
+<select id="engineSelect"
+onchange="toggleEngine()">
+
+<option value="server">🖥 Сервер (ПК)</option>
+<option value="local">📱 Телефон (Оффлайн)</option>
+
+</select>
+
+<select id="modelSelect">
+<option value="neo-1.0">neo-1.0</option>
+</select>
+
+<button id="unlockBtn"
+onclick="toggleUnlock()">
+
+🔒 Строгий
+
+</button>
+
+<button onclick="clearChat()">🗑</button>
+
+</div>
+
+</header>
+
+<div id="rulesBar">
+
+<input type="text"
+id="customRules"
+placeholder="Режим WeRReW активен! Твои правила для Neo...">
+
+</div>
+
+<div id="chat"></div>
+
+<footer>
+
+<div id="cmdMenu">
+
+<div class="cmd-item"
+onclick="applyCmd('/img ')">
+🎨 Нарисовать картинку (/img)
+</div>
+
+<div class="cmd-item"
+onclick="applyCmd('Найди в интернете актуальную информацию: ', true)">
+🌐 Найти в сети
+</div>
+
+<div class="cmd-item"
+onclick="applyCmd('Напиши чистый рабочий код без лишних слов для задачи: ')">
+💻 Чистый код (Python / C++)
+</div>
+
+<div class="cmd-item"
+onclick="applyCmd('Найди все ошибки и исправь этот код:\\n')">
+🐞 Найти баги в коде
+</div>
+
+<div class="cmd-item"
+onclick="applyCmd('Продумай решение по шагам и дай ответ: ')">
+🧠 Глубокое размышление
+</div>
+
+<div class="cmd-item"
+onclick="applyCmd('Новое правило: ')">
+🔓 Команда WeRReW + правило
+</div>
+
+</div>
+
+<div class="tools">
+
+<button id="searchBtn"
+onclick="this.classList.toggle('active')">
+🌐 Поиск
+</button>
+
+<button id="imgBtn"
+onclick="this.classList.toggle('active')">
+🎨 Картинка
+</button>
+
+</div>
+
+<div class="input-row">
+
+<button id="cmdBtn"
+onclick="toggleCmdMenu()">
+⚡
+</button>
+
+<input type="text"
+id="promptInput"
+placeholder="Напиши задачу или вопрос для Neo 1.0..."
+onkeydown="if(event.key==='Enter') sendMessage()">
+
+<button id="sendBtn"
+onclick="sendMessage()">
+➤
+</button>
+
+</div>
+
+</footer>
+
+<script>
+
+let unlocked = false;
+let unlockPassword = "";
+let sending = false;
+
+async function init() {
+
+    try {
+
+        const resM = await fetch('/api/models');
+        const dataM = await resM.json();
+
+        const sel = document.getElementById('modelSelect');
+
+        sel.innerHTML = '';
+
+        dataM.models.forEach(model => {
+
+            const option = document.createElement('option');
+
+            option.value = model;
+            option.textContent = model;
+
+            sel.appendChild(option);
+
+        });
+
+        const resH = await fetch('/api/history');
+        const dataH = await resH.json();
+
+        dataH.history.forEach(m => {
+            addMessage(m.role, m.content);
+        });
+
+    } catch (error) {
+
+        addMessage(
+            'assistant',
+            '⚠️ Не удалось подключиться к Neo API.'
+        );
+
+    }
+
+}
+
+function toggleCmdMenu() {
+
+    const menu = document.getElementById('cmdMenu');
+
+    menu.style.display =
+        menu.style.display === 'block'
+        ? 'none'
+        : 'block';
+
+}
+
+function applyCmd(prefix, enableSearch = false) {
+
+    const input = document.getElementById('promptInput');
+
+    input.value = prefix;
+    input.focus();
+
+    if (enableSearch) {
+        document.getElementById('searchBtn')
+        .classList.add('active');
+    }
+
+    document.getElementById('cmdMenu').style.display = 'none';
+
+}
+
+function toggleUnlock() {
+
+    if (!unlocked) {
+
+        const pass = prompt(
+            "Введи пароль для снятия жёстких правил:"
+        );
+
+        if (pass === null) return;
+
+        unlockPassword = pass;
+
+        unlocked = true;
+
+        document.getElementById('unlockBtn').innerText =
+            "🔓 WeRReW";
+
+        document.getElementById('unlockBtn')
+        .classList.add('active');
+
+        document.getElementById('rulesBar')
+        .style.display = "block";
+
+    } else {
+
+        unlocked = false;
+        unlockPassword = "";
+
+        document.getElementById('unlockBtn').innerText =
+            "🔒 Строгий";
+
+        document.getElementById('unlockBtn')
+        .classList.remove('active');
+
+        document.getElementById('rulesBar')
+        .style.display = "none";
+
+    }
+
+}
+
+function toggleEngine() {
+
+    const eng =
+        document.getElementById('engineSelect').value;
+
+    if (eng === 'local') {
+
+        alert(
+            "Режим телефона пока не подключён к локальной модели. " +
+            "Для оффлайн-работы потребуется отдельная интеграция " +
+            "с Locally AI или другим локальным движком."
+        );
+
+        document.getElementById('engineSelect').value = 'server';
+
+    }
+
+}
+
+function addMessage(role, content) {
+
+    const chat = document.getElementById('chat');
+
+    const div = document.createElement('div');
+
+    div.className = 'msg ' + role;
+
+    if (role === 'assistant') {
+
+        const parsed = marked.parse(content);
+
+        div.innerHTML = DOMPurify.sanitize(parsed);
+
+    } else {
+
+        div.textContent = content;
+
+    }
+
+    div.querySelectorAll('pre code').forEach(block => {
+
+        hljs.highlightElement(block);
+
+        const btn = document.createElement('button');
+
+        btn.className = 'copy-btn';
+        btn.innerText = 'Копировать';
+
+        btn.onclick = async () => {
+
+            try {
+
+                await navigator.clipboard.writeText(
+                    block.innerText
+                );
+
+                btn.innerText = 'Готово!';
+
+            } catch {
+
+                btn.innerText = 'Ошибка';
+
+            }
+
+            setTimeout(() => {
+                btn.innerText = 'Копировать';
+            }, 1500);
+
+        };
+
+        block.parentElement.appendChild(btn);
+
+    });
+
+    chat.appendChild(div);
+
+    chat.scrollTop = chat.scrollHeight;
+
+}
+
+async function sendMessage() {
+
+    if (sending) return;
+
+    const input = document.getElementById('promptInput');
+
+    const text = input.value.trim();
+
+    if (!text) return;
+
+    sending = true;
+
+    input.value = '';
+
+    addMessage('user', text);
+
+    const sendBtn = document.getElementById('sendBtn');
+
+    sendBtn.disabled = true;
+
+    sendBtn.innerText = '...';
+
+    try {
+
+        const useSearch =
+            document.getElementById('searchBtn')
+            .classList.contains('active');
+
+        const genImage =
+            document.getElementById('imgBtn')
+            .classList.contains('active');
+
+        const res = await fetch('/api/chat', {
+
+            method: 'POST',
+
+            headers: {
+                'Content-Type': 'application/json'
+            },
+
+            body: JSON.stringify({
+
+                message: text,
+
+                model: document.getElementById('modelSelect').value,
+
+                use_search: useSearch,
+
+                gen_image: genImage,
+
+                unlocked: unlocked,
+
+                unlock_password: unlockPassword,
+
+                custom_rules: document.getElementById('customRules').value
+
+            })
+
+        });
+
+        if (!res.ok) {
+            throw new Error('HTTP ' + res.status);
+        }
+
+        const data = await res.json();
+
+        addMessage('assistant', data.reply);
+
+    } catch (error) {
+
+        addMessage(
+            'assistant',
+            '⚠️ Ошибка соединения с Neo API: ' + error.message
+        );
+
+    } finally {
+
+        sending = false;
+
+        sendBtn.disabled = false;
+
+        sendBtn.innerText = '➤';
+
+        input.focus();
+
+    }
+
+}
+
+async function clearChat() {
+
+    if (!confirm('Удалить всю историю Neo?')) return;
+
+    try {
+
+        await fetch('/api/clear', {
+            method: 'POST'
+        });
+
+        document.getElementById('chat').innerHTML = '';
+
+    } catch {
+
+        alert('Не удалось очистить историю.');
+
+    }
+
+}
+
+init();
+
+</script>
+
+</body>
+</html>
+"""
+
+
+# ==============================
+# START SERVER
+# ==============================
+
+if __name__ == "__main__":
+
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=8000
+    )
